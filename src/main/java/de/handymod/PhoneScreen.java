@@ -163,14 +163,11 @@ public class PhoneScreen extends Screen {
                     HandyMod.config.save();
                     open(App.MAP);
                 });
-                // Blocksuche und freies Y-Level nur in eigenen Welten (auf Servern waere das X-Ray)
-                if (minecraft.hasSingleplayerServer()) {
-                    input = box(4, 183, W - 40, 40, query);
-                    button(W - 34, 183, 30, 14, "Los", this::startSearch);
-                    button(4, 199, 40, 13, "Y -", () -> changeY(-4));
-                    button(46, 199, W - 92, 13, mapY == null ? "Y: auto" : "Y: " + mapY, () -> { mapY = null; open(App.MAP); });
-                    button(W - 44, 199, 40, 13, "Y +", () -> changeY(4));
-                }
+                input = box(4, 183, W - 40, 40, query);
+                button(W - 34, 183, 30, 14, "Los", this::startSearch);
+                button(4, 199, 40, 13, "Y -", () -> changeY(-4));
+                button(46, 199, W - 92, 13, mapY == null ? "Y: auto" : "Y: " + mapY, () -> { mapY = null; open(App.MAP); });
+                button(W - 44, 199, 40, 13, "Y +", () -> changeY(4));
                 scanMap();
             }
             case CAMERA -> {
@@ -555,7 +552,7 @@ public class PhoneScreen extends Screen {
     }
 
     private void startSearch() {
-        if (input == null || minecraft.player == null || !minecraft.hasSingleplayerServer()) return;
+        if (input == null || minecraft.player == null || minecraft.level == null) return;
         query = input.getValue().trim();
         setFocused(null);
         hits.clear();
@@ -581,7 +578,7 @@ public class PhoneScreen extends Screen {
     /** Pro Tick nur ein paar Chunks, damit das Spiel nicht haengt. */
     private void searchStep() {
         var level = minecraft.level;
-        if (level == null || !minecraft.hasSingleplayerServer()) return;
+        if (level == null) return;
         for (int n = 0; n < 6 && !toSearch.isEmpty() && hits.size() < 3000; n++) {
             int[] c = toSearch.poll();
             if (!level.hasChunk(c[0], c[1])) continue;
@@ -619,14 +616,13 @@ public class PhoneScreen extends Screen {
         }
         g.text(font, "X " + p.getBlockX() + " Y " + p.getBlockY() + " Z " + p.getBlockZ(), left + 6, top + 6, 0xFFFFFFFF);
         g.text(font, "1:" + step, ox + 2, oy + 134, 0xFFFFFFFF);
-        if (!minecraft.hasSingleplayerServer()) {
-            g.centeredText(font, "Mausrad: Zoom", left + W / 2, top + 186, 0xFFCCCCCC);
-            g.centeredText(font, "Suche nur im Einzelspieler", left + W / 2, top + 198, 0xFFCCCCCC);
-        } else if (!wanted.isEmpty()) {
+        if (!wanted.isEmpty()) {
             g.text(font, hits.size() + " Treffer" + (toSearch.isEmpty() ? "" : " ..."), ox + 2, oy + 2, mark);
             if (nearest != null)
                 g.text(font, "Nah: " + nearest.getX() + " " + nearest.getY() + " " + nearest.getZ(), ox + 2, oy + 12, mark);
-        } else if (!query.isEmpty()) g.text(font, "Kein Block so", ox + 2, oy + 2, mark);
+        } else if (!query.isEmpty()) {
+            g.text(font, "Kein Block so", ox + 2, oy + 2, mark);
+        }
     }
 
     @Override
