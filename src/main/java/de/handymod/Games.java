@@ -143,4 +143,193 @@ public final class Games {
             if (card[first] == card[second]) { found[first] = true; found[second] = true; }
         }
     }
+
+    public static class Flappy {
+        public static final int W = 140, H = 175;
+        public double birdY = 75, vel = 0;
+        public final List<int[]> pipes = new ArrayList<>(); // {x, gapY}
+        public int score = 0;
+        public boolean over = false;
+        private final Random rnd = new Random();
+
+        public Flappy() {
+            pipes.add(new int[]{130, 50 + rnd.nextInt(60)});
+            pipes.add(new int[]{210, 50 + rnd.nextInt(60)});
+        }
+
+        public void flap() {
+            if (!over) vel = -4.2;
+        }
+
+        public void step() {
+            if (over) return;
+            vel += 0.45;
+            birdY += vel;
+            if (birdY < 0 || birdY > H - 10) { over = true; return; }
+            for (int[] p : pipes) {
+                p[0] -= 3;
+                if (p[0] == 24) score++;
+                if (p[0] < -20) {
+                    p[0] = W + 20;
+                    p[1] = 40 + rnd.nextInt(80);
+                }
+                if (p[0] < 34 && p[0] + 18 > 24 && (birdY < p[1] - 24 || birdY + 10 > p[1] + 24)) {
+                    over = true;
+                }
+            }
+        }
+    }
+
+    public static class Minesweeper {
+        public static final int W = 7, H = 8, MINES = 8;
+        public final boolean[] mine = new boolean[W * H];
+        public final boolean[] open = new boolean[W * H];
+        public final boolean[] flag = new boolean[W * H];
+        public final int[] adj = new int[W * H];
+        public boolean over = false, won = false, generated = false;
+
+        private void generate(int safeIdx) {
+            Random rnd = new Random();
+            int placed = 0;
+            while (placed < MINES) {
+                int i = rnd.nextInt(W * H);
+                if (i != safeIdx && !mine[i]) {
+                    mine[i] = true;
+                    placed++;
+                }
+            }
+            for (int i = 0; i < W * H; i++) {
+                int x = i % W, y = i / W, count = 0;
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++) {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx >= 0 && nx < W && ny >= 0 && ny < H && mine[ny * W + nx]) count++;
+                    }
+                adj[i] = count;
+            }
+            generated = true;
+        }
+
+        public void reveal(int i) {
+            if (over || won || flag[i] || open[i]) return;
+            if (!generated) generate(i);
+            open[i] = true;
+            if (mine[i]) {
+                over = true;
+                for (int k = 0; k < W * H; k++) if (mine[k]) open[k] = true;
+                return;
+            }
+            if (adj[i] == 0) {
+                int x = i % W, y = i / W;
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++) {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx >= 0 && nx < W && ny >= 0 && ny < H) reveal(ny * W + nx);
+                    }
+            }
+            int closedSafe = 0;
+            for (int k = 0; k < W * H; k++) if (!mine[k] && !open[k]) closedSafe++;
+            if (closedSafe == 0) won = true;
+        }
+
+        public void toggleFlag(int i) {
+            if (!over && !won && !open[i]) flag[i] = !flag[i];
+        }
+    }
+
+    public static class Pong {
+        public static final int W = 140, H = 175, PAD_H = 32;
+        public double bx = 70, by = 85, vx = 3.0, vy = 2.0;
+        public double p1Y = 70, p2Y = 70;
+        public int s1 = 0, s2 = 0;
+        public boolean over = false;
+        private final Random rnd = new Random();
+
+        public void movePlayer(double dy) {
+            if (!over) p1Y = Math.max(0, Math.min(H - PAD_H, p1Y + dy));
+        }
+
+        public void step() {
+            if (over) return;
+            bx += vx;
+            by += vy;
+            if (by <= 0) { by = 0; vy = Math.abs(vy); }
+            if (by >= H - 6) { by = H - 6; vy = -Math.abs(vy); }
+
+            // KI-Schlaeger rechts
+            double target = by - PAD_H / 2.0 + 3;
+            if (p2Y + 2 < target) p2Y = Math.min(H - PAD_H, p2Y + 2.3);
+            else if (p2Y - 2 > target) p2Y = Math.max(0, p2Y - 2.3);
+
+            // Kollision Spieler (links)
+            if (bx <= 12 && bx >= 6 && by + 6 >= p1Y && by <= p1Y + PAD_H) {
+                bx = 12;
+                vx = Math.min(5.5, Math.abs(vx) + 0.25);
+                vy += ((by + 3) - (p1Y + PAD_H / 2.0)) * 0.08;
+            }
+            // Kollision KI (rechts)
+            if (bx + 6 >= W - 12 && bx <= W - 6 && by + 6 >= p2Y && by <= p2Y + PAD_H) {
+                bx = W - 18;
+                vx = -Math.min(5.5, Math.abs(vx) + 0.25);
+            }
+
+            if (bx < 0) { s2++; resetBall(true); }
+            else if (bx > W) { s1++; resetBall(false); }
+            if (s1 >= 5 || s2 >= 5) over = true;
+        }
+
+        private void resetBall(boolean toRight) {
+            bx = W / 2.0;
+            by = H / 2.0;
+            vx = toRight ? 3.0 : -3.0;
+            vy = (rnd.nextBoolean() ? 1 : -1) * (1.5 + rnd.nextDouble());
+        }
+    }
+
+    public static class Simon {
+        public final List<Integer> seq = new ArrayList<>();
+        public int showIdx = 0, inputIdx = 0, lit = -1, timer = 0;
+        public boolean showing = true, over = false;
+        private final Random rnd = new Random();
+
+        public Simon() { nextRound(); }
+
+        public void nextRound() {
+            seq.add(rnd.nextInt(4));
+            showIdx = 0;
+            inputIdx = 0;
+            showing = true;
+            timer = 8;
+            lit = -1;
+        }
+
+        public void step() {
+            if (over) return;
+            if (timer > 0) {
+                timer--;
+                if (timer == 0) lit = -1;
+                return;
+            }
+            if (showing) {
+                if (showIdx < seq.size()) {
+                    lit = seq.get(showIdx++);
+                    timer = 8;
+                } else {
+                    showing = false;
+                }
+            }
+        }
+
+        public void press(int pad) {
+            if (over || showing) return;
+            lit = pad;
+            timer = 4;
+            if (seq.get(inputIdx) == pad) {
+                inputIdx++;
+                if (inputIdx >= seq.size()) nextRound();
+            } else {
+                over = true;
+            }
+        }
+    }
 }
