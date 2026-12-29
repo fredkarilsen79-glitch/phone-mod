@@ -75,6 +75,8 @@ public class PhoneScreen extends Screen {
     private Set<Block> wanted = Set.of();
     private final Set<KeyMapping> held = new HashSet<>();
     private boolean mapCursorUnlocked = false;
+    private boolean virtualCursorLocked = false;
+    private double lastRawMouseX, lastRawMouseY;
     private Games.Game2048 g2048;
     private Games.Memory memory;
     private Games.Flappy flappy;
@@ -128,16 +130,37 @@ public class PhoneScreen extends Screen {
     }
 
     private void syncMouseGrab() {
-        if (minecraft == null) return;
-        if (isMapCameraActive()) {
+        if (minecraft == null || minecraft.getWindow() == null) return;
+        long win = minecraft.getWindow().handle();
+        boolean wantLock = isMapCameraActive();
+        if (wantLock && !virtualCursorLocked) {
             setFocused(null);
-            if (!minecraft.mouseHandler.isMouseGrabbed()) {
-                minecraft.mouseHandler.grabMouse();
-            }
-        } else {
-            if (minecraft.mouseHandler.isMouseGrabbed()) {
-                minecraft.mouseHandler.releaseMouse();
-            }
+            GLFW.glfwSetInputMode(win, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_DISABLED);
+            double[] mx = new double[1], my = new double[1];
+            GLFW.glfwGetCursorPos(win, mx, my);
+            lastRawMouseX = mx[0];
+            lastRawMouseY = my[0];
+            virtualCursorLocked = true;
+        } else if (!wantLock && virtualCursorLocked) {
+            GLFW.glfwSetInputMode(win, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
+            virtualCursorLocked = false;
+        }
+    }
+
+    private void updateVirtualCamera() {
+        if (!virtualCursorLocked || minecraft == null || minecraft.player == null) return;
+        long win = minecraft.getWindow().handle();
+        double[] mx = new double[1], my = new double[1];
+        GLFW.glfwGetCursorPos(win, mx, my);
+        double dx = mx[0] - lastRawMouseX;
+        double dy = my[0] - lastRawMouseY;
+        lastRawMouseX = mx[0];
+        lastRawMouseY = my[0];
+        if (dx != 0 || dy != 0) {
+            double sens = minecraft.options.sensitivity().get() * 0.6 + 0.2;
+            double mult = sens * sens * sens * 8.0;
+            double invert = minecraft.options.invertYMouse().get() ? -1.0 : 1.0;
+            minecraft.player.turn(dx * mult, dy * mult * invert);
         }
     }
 
@@ -545,6 +568,7 @@ public class PhoneScreen extends Screen {
 
     @Override
     public void tick() {
+        updateVirtualCamera();
         updateMovement();
         ticks++;
         if (app == App.SNAKE && ticks % 4 == 0) snake.step();
@@ -649,6 +673,7 @@ public class PhoneScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        updateVirtualCamera();
         float s = getScale();
         int pmx = (int) toPhoneX(mouseX);
         int pmy = (int) toPhoneY(mouseY);
@@ -934,26 +959,23 @@ public class PhoneScreen extends Screen {
 
     private void renderPong(GuiGraphicsExtractor g) {
         int ox = left + 10, oy = top + 24;
-        String title = pong.over ? (pong.s1 >= 5 ? "Du gewinnst!" : "KI gewinnt!") : (pong.s1 + " : " + pong
-.s2);
-g.text(font, title, left + 6, top + 6, pong.over ? (pong.s1 >= 5 ? 0xFF69F0AE : 0xFFFF5252) : 0xFFFFFFFF);
-g.fill(ox - 1, oy - 1, ox + Games.Pong.W + 1, oy + Games.Pong.H + 1, 0xFF37474F);
+        String title = pong.over ? (pong.s1 >= 5 ? "Du gewinnst!" : "KI gewinnt!") : (pong.s1 + " : " + pong.s2);
+        g.text(font, title, left + 6, top + 6, pong.over ? (pong.s1 >= 5 ? 0xFF69F0AE : 0xFFFF5252) : 0xFFFFFFFF);
+
+        g.fill(ox - 1, oy - 1, ox + Games.Pong.W + 1, oy + Games.Pong.H + 1,
+0xFF37474F);
 g.fill(ox, oy, ox + Games.Pong.W, oy + Games.Pong.H, 0xFF0E131A);
 for (int y = 4; y < Games.Pong.H - 4; y += 10) {
-    g.fill(ox + Games.Pong.W / 2 - 1, oy + y, ox + Games.Pong.W / 2 + 1, oy + y + 5, 0x44FFFFFF);
+g.fill(ox + Games.Pong.W / 2 - 1, oy + y, ox + Games.Pong.W / 2 + 1, oy + y + 5, 0x44FFFFFF);
 }
-
 int p1 = (int) pong.p1Y, p2 = (int) pong.p2Y;
 g.fill(ox + 8, oy + p1, ox + 12, oy + p1 + Games.Pong.PAD_H, 0xFF29B6F6);
 g.fill(ox + 8, oy + p1, ox + 9, oy + p1 + Games.Pong.PAD_H, 0xFF81D4FA);
-
 g.fill(ox + Games.Pong.W - 12, oy + p2, ox + Games.Pong.W - 8, oy + p2 + Games.Pong.PAD_H, 0xFFEF5350);
 g.fill(ox + Games.Pong.W - 9, oy + p2, ox + Games.Pong.W - 8, oy + p2 + Games.Pong.PAD_H, 0xFFFFCDD2);
-
 int bx = (int) pong.bx, by = (int) pong.by;
 g.fill(ox + bx + 1, oy + by, ox + bx + 5, oy + by + 6, 0xFFFFFFFF);
-g.fill(ox + bx, oy + by + 1, ox + bx + 6, oy + by + 5, 0xFFFFFFFF);
-}
+g.fill(ox + bx, oy + by + 1, ox + bx + 6, oy + by + 5, 0xFFFFFFFF);}
 private void scanMap() {
 var level = minecraft.level;
 var player = minecraft.player;
@@ -1001,7 +1023,7 @@ query = input.getValue().trim();
 setFocused(null);
 hits.clear();
 toSearch.clear();
-Set<Block> found = new HashSet<>();
+Set found = new HashSet<>();
 String q = query.toLowerCase(Locale.ROOT);
 if (!q.isEmpty())
 for (Block b : BuiltInRegistries.BLOCK)
@@ -1014,7 +1036,7 @@ int px = minecraft.player.getBlockX() >> 4, pz = minecraft.player.getBlockZ() >>
 List<int[]> chunks = new ArrayList<>();
 for (int x = -32; x <= 32; x++) for (int z = -32; z <= 32; z++)
 if (minecraft.level.hasChunk(px + x, pz + z)) chunks.add(new int[]{px + x, pz + z, x * x + z * z});
-chunks.sort(Comparator.comparingInt(c -> c[2]));
+chunks.sort(Comparator.comparingInt(c -> c [2]));
 toSearch.addAll(chunks);
 }
 private void searchStep() {
@@ -1022,14 +1044,14 @@ var level = minecraft.level;
 if (level == null) return;
 for (int n = 0; n < 6 && !toSearch.isEmpty() && hits.size() < 3000; n++) {
 int[] c = toSearch.poll();
-if (!level.hasChunk(c[0], c[1])) continue;
-var sections = level.getChunk(c[0], c[1]).getSections();
+if (!level.hasChunk(c [0], c [1])) continue;
+var sections = level.getChunk(c [0], c [1]).getSections();
 for (int i = 0; i < sections.length; i++) {
 var sec = sections[i];
 if (sec.hasOnlyAir() || !sec.maybeHas(st -> wanted.contains(st.getBlock()))) continue;
 for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++)
 if (hits.size() < 3000 && wanted.contains(sec.getBlockState(x, y, z).getBlock()))
-hits.add(new BlockPos(c[0] * 16 + x, level.getMinY() + i * 16 + y, c[1] * 16 + z));
+hits.add(new BlockPos(c [0] * 16 + x, level.getMinY() + i * 16 + y, c [1] * 16 + z));
 }
 }
 }
@@ -1097,7 +1119,7 @@ return name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")
 private void loadPhotos() {
 try {
 Files.createDirectories(Config.PHOTOS);
-List<Path> found = new ArrayList<>();
+List found = new ArrayList<>();
 try (var s = Files.list(Config.PHOTOS)) {
 s.filter(PhoneScreen::isSupportedImage).forEach(found::add);
 }
@@ -1184,6 +1206,10 @@ if (img != null) minecraft.getTextureManager().release(img.id);
 }
 @Override
 public void removed() {
+if (virtualCursorLocked && minecraft != null && minecraft.getWindow() != null) {
+GLFW.glfwSetInputMode(minecraft.getWindow().handle(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
+virtualCursorLocked = false;
+}
 releaseMovement();
 release(photo);
 release(wallpaper);
@@ -1191,5 +1217,4 @@ photo = null;
 wallpaper = null;
 }
 @Override
-public boolean isPauseScreen() { return false; }
-}
+public boolean isPauseScreen() { return false; }}
