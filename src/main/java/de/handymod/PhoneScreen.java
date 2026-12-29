@@ -96,16 +96,16 @@ public class PhoneScreen extends Screen {
     public PhoneScreen() { super(Component.literal("Handy")); }
 
     private static int oreColor(Block block) {
-        if (block == Blocks.DIAMOND_ORE || block == Blocks.DEEPSLATE_DIAMOND_ORE) return 0xFF00E5FF; // Blau / Türkis
-        if (block == Blocks.LAPIS_ORE || block == Blocks.DEEPSLATE_LAPIS_ORE) return 0xFF1A3EC9;     // Dunkelblau
-        if (block == Blocks.REDSTONE_ORE || block == Blocks.DEEPSLATE_REDSTONE_ORE) return 0xFFE51C23; // Rot
-        if (block == Blocks.COAL_ORE || block == Blocks.DEEPSLATE_COAL_ORE) return 0xFF141414;       // Schwarz
-        if (block == Blocks.COPPER_ORE || block == Blocks.DEEPSLATE_COPPER_ORE) return 0xFFE67E22;   // Orange
-        if (block == Blocks.GOLD_ORE || block == Blocks.DEEPSLATE_GOLD_ORE || block == Blocks.NETHER_GOLD_ORE) return 0xFFFFD700; // Goldgelb
-        if (block == Blocks.EMERALD_ORE || block == Blocks.DEEPSLATE_EMERALD_ORE) return 0xFF2ECC71; // Smaragdgrün
-        if (block == Blocks.IRON_ORE || block == Blocks.DEEPSLATE_IRON_ORE) return 0xFFD8AF93;       // Eisen-Beige
-        if (block == Blocks.NETHER_QUARTZ_ORE) return 0xFFF2EFE9;                                    // Quarz-Weiß
-        if (block == Blocks.ANCIENT_DEBRIS) return 0xFF6E473B;                                       // Antiker Schrott
+        if (block == Blocks.DIAMOND_ORE || block == Blocks.DEEPSLATE_DIAMOND_ORE) return 0xFF00E5FF;
+        if (block == Blocks.LAPIS_ORE || block == Blocks.DEEPSLATE_LAPIS_ORE) return 0xFF1A3EC9;
+        if (block == Blocks.REDSTONE_ORE || block == Blocks.DEEPSLATE_REDSTONE_ORE) return 0xFFE51C23;
+        if (block == Blocks.COAL_ORE || block == Blocks.DEEPSLATE_COAL_ORE) return 0xFF141414;
+        if (block == Blocks.COPPER_ORE || block == Blocks.DEEPSLATE_COPPER_ORE) return 0xFFE67E22;
+        if (block == Blocks.GOLD_ORE || block == Blocks.DEEPSLATE_GOLD_ORE || block == Blocks.NETHER_GOLD_ORE) return 0xFFFFD700;
+        if (block == Blocks.EMERALD_ORE || block == Blocks.DEEPSLATE_EMERALD_ORE) return 0xFF2ECC71;
+        if (block == Blocks.IRON_ORE || block == Blocks.DEEPSLATE_IRON_ORE) return 0xFFD8AF93;
+        if (block == Blocks.NETHER_QUARTZ_ORE) return 0xFFF2EFE9;
+        if (block == Blocks.ANCIENT_DEBRIS) return 0xFF6E473B;
 
         String path = BuiltInRegistries.BLOCK.getKey(block).getPath();
         if (path.endsWith("_ore") || path.contains("ore_")) {
@@ -119,7 +119,7 @@ public class PhoneScreen extends Screen {
             if (path.contains("iron") || path.contains("tin") || path.contains("silver") || path.contains("zinc") || path.contains("lead") || path.contains("nickel")) return 0xFFD8AF93;
             if (path.contains("cobalt") || path.contains("sapphire") || path.contains("mithril")) return 0xFF2979FF;
             if (path.contains("amethyst") || path.contains("osmium")) return 0xFFBA68C8;
-            return 0xFFFF4081; // Unbekanntes Mod-Erz
+            return 0xFFFF4081;
         }
         return 0;
     }
@@ -941,21 +941,84 @@ public class PhoneScreen extends Screen {
         g.text(font, "Punkte: " + snake.score + (snake.over ? " - Ende" : ""), left + 6, top + 6, 0xFFFFFFFF);
 
         g.fill(ox - 2, oy - 2, ox + Games.Snake.W * s + 2, oy + Games.Snake.H * s + 2, 0xFF2E3B2E);
-        for (int gx = 0; gx < Games.Snake.W; gx
-, pos);
-                if (mc != MapColor.NONE) {
-                    double shade = !cave ? 1.0 : y >= start ? 0.35 : Math.max(0.3, 1.0 - (start - 2 - y) * 0.06);
-                    shade = Math.min(1.0, shade);
-                    int r = (int) (((mc.col >> 16) & 255) * shade);
-                    int gr = (int) (((mc.col >> 8) & 255) * shade);
-                    int b = (int) ((mc.col & 255) * shade);
-                    surfaceCol = 0xFF000000 | r << 16 | gr << 8 | b;
-                }
+        for (int gx = 0; gx < Games.Snake.W; gx++) {
+            for (int gy = 0; gy < Games.Snake.H; gy++) {
+                int tile = ((gx + gy) % 2 == 0) ? 0xFF161D16 : 0xFF1B241B;
+                g.fill(ox + gx * s, oy + gy * s, ox + (gx + 1) * s, oy + (gy + 1) * s, tile);
             }
         }
-        color = bestOreCol != 0 ? bestOreCol : (surfaceCol != 0 ? surfaceCol : 0xFF000000);
+
+        int fx = ox + snake.food[0] * s, fy = oy + snake.food[1] * s;
+        g.fill(fx + 2, fy + 2, fx + s - 2, fy + s - 1, 0xFFE53935);
+        g.fill(fx + 1, fy + 3, fx + s - 1, fy + s - 2, 0xFFE53935);
+        g.fill(fx + 4, fy, fx + 6, fy + 2, 0xFF81C784);
+        g.fill(fx + 3, fy + 3, fx + 5, fy + 5, 0x88FFFFFF);
+
+        boolean isHead = true;
+        for (int[] p : snake.body) {
+            int bx = ox + p[0] * s, by = oy + p[1] * s;
+            int col = isHead ? 0xFF81C784 : 0xFF43A047;
+            g.fill(bx + 1, by + 1, bx + s - 1, by + s - 1, col);
+            if (isHead) {
+                g.fill(bx + 2, by + 2, bx + 4, by + 4, 0xFF111111);
+                g.fill(bx + 6, by + 2, bx + 8, by + 4, 0xFF111111);
+                isHead =
+.s1 >= 5 ? 0xFF69F0AE : 0xFFFF5252) : 0xFFFFFFFF);
+g.fill(ox - 1, oy - 1, ox + Games.Pong.W + 1, oy + Games.Pong.H + 1, 0xFF37474F);
+g.fill(ox, oy, ox + Games.Pong.W, oy + Games.Pong.H, 0xFF0E131A);
+for (int y = 4; y < Games.Pong.H - 4; y += 10) {
+g.fill(ox + Games.Pong.W / 2 - 1, oy + y, ox + Games.Pong.W / 2 + 1, oy + y + 5, 0x44FFFFFF);
+}
+int p1 = (int) pong.p1Y, p2 = (int) pong.p2Y;
+g.fill(ox + 8, oy + p1, ox + 12, oy + p1 + Games.Pong.PAD_H, 0xFF29B6F6);
+g.fill(ox + 8, oy + p1, ox + 9, oy + p1 + Games.Pong.PAD_H, 0xFF81D4FA);
+g.fill(ox + Games.Pong.W - 12, oy + p2, ox + Games.Pong.W - 8, oy + p2 + Games.Pong.PAD_H, 0xFFEF5350);
+g.fill(ox + Games.Pong.W - 9, oy + p2, ox + Games.Pong.W - 8, oy + p2 + Games.Pong.PAD_H, 0xFFFFCDD2);
+int bx = (int) pong.bx, by = (int) pong.by;
+g.fill(ox + bx + 1, oy + by, ox + bx + 5, oy + by + 6, 0xFFFFFFFF);
+g.fill(ox + bx, oy + by + 1, ox + bx + 6, oy + by + 5, 0xFFFFFFFF);}
+private void scanMap() {
+var level = minecraft.level;
+var player = minecraft.player;
+if (level == null || player == null) return;
+BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+int step = ZOOMS[zoom];
+boolean cave = HandyMod.config.caveMap || mapY != null;
+for (int ix = 0; ix < 36; ix++) for (int iz = 0; iz < 36; iz++) {
+int x = centerX() + (ix - 18) * step, z = centerZ() + (iz - 18) * step;
+int color = 0xFF000000;
+if (level.hasChunk(x >> 4, z >> 4)) {
+int start = mapY != null ? mapY : cave ? player.getBlockY() + 1
+: level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
+int end = Math.max(level.getMinY(), start - (cave ? 24 : 32));
+int bestOreCol = 0;
+int bestOrePrio = 0;
+int surfaceCol = 0;
+    for (int y = start; y >= end; y--) {
+        BlockState state = level.getBlockState(pos.set(x, y, z));
+        Block blk = state.getBlock();
+        int oreCol = oreColor(blk);
+        if (oreCol != 0) {
+            int prio = orePriority(blk);
+            if (prio > bestOrePrio) {
+                bestOrePrio = prio;
+                bestOreCol = oreCol;
+            }
+        } else if (surfaceCol == 0) {
+            MapColor mc = state.getMapColor(level, pos);
+            if (mc != MapColor.NONE) {
+                double shade = !cave ? 1.0 : y >= start ? 0.35 : Math.max(0.3, 1.0 - (start - 2 - y) * 0.06);
+                shade = Math.min(1.0, shade);
+                int r = (int) (((mc.col >> 16) & 255) * shade);
+                int gr = (int) (((mc.col >> 8) & 255) * shade);
+                int b = (int) ((mc.col & 255) * shade);
+                surfaceCol = 0xFF000000 | r << 16 | gr << 8 | b;
+            }
+        }
     }
-    mapPixels[ix + iz * 36] = color;
+    color = bestOreCol != 0 ? bestOreCol : (surfaceCol != 0 ? surfaceCol : 0xFF000000);
+}
+mapPixels[ix + iz * 36] = color;
 }
 }
 private int centerX() { return minecraft.player.getBlockX() + (int) Math.floor(panX); }
@@ -975,7 +1038,7 @@ query = input.getValue().trim();
 setFocused(null);
 hits.clear();
 toSearch.clear();
-Set<Block> found = new HashSet<>();
+Set found = new HashSet<>();
 String q = query.toLowerCase(Locale.ROOT);
 if (!q.isEmpty())
 for (Block b : BuiltInRegistries.BLOCK)
@@ -988,7 +1051,7 @@ int px = minecraft.player.getBlockX() >> 4, pz = minecraft.player.getBlockZ() >>
 List<int[]> chunks = new ArrayList<>();
 for (int x = -32; x <= 32; x++) for (int z = -32; z <= 32; z++)
 if (minecraft.level.hasChunk(px + x, pz + z)) chunks.add(new int[]{px + x, pz + z, x * x + z * z});
-chunks.sort(Comparator.comparingInt(c -> c[2]));
+chunks.sort(Comparator.comparingInt(c -> c [2]));
 toSearch.addAll(chunks);
 }
 private void searchStep() {
@@ -996,14 +1059,14 @@ var level = minecraft.level;
 if (level == null) return;
 for (int n = 0; n < 6 && !toSearch.isEmpty() && hits.size() < 3000; n++) {
 int[] c = toSearch.poll();
-if (!level.hasChunk(c[0], c[1])) continue;
-var sections = level.getChunk(c[0], c[1]).getSections();
+if (!level.hasChunk(c [0], c [1])) continue;
+var sections = level.getChunk(c [0], c [1]).getSections();
 for (int i = 0; i < sections.length; i++) {
 var sec = sections[i];
 if (sec.hasOnlyAir() || !sec.maybeHas(st -> wanted.contains(st.getBlock()))) continue;
 for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++)
 if (hits.size() < 3000 && wanted.contains(sec.getBlockState(x, y, z).getBlock()))
-hits.add(new BlockPos(c[0] * 16 + x, level.getMinY() + i * 16 + y, c[1] * 16 + z));
+hits.add(new BlockPos(c [0] * 16 + x, level.getMinY() + i * 16 + y, c [1] * 16 + z));
 }
 }
 }
@@ -1074,7 +1137,7 @@ return name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")
 private void loadPhotos() {
 try {
 Files.createDirectories(Config.PHOTOS);
-List<Path> found = new ArrayList<>();
+List found = new ArrayList<>();
 try (var s = Files.list(Config.PHOTOS)) {
 s.filter(PhoneScreen::isSupportedImage).forEach(found::add);
 }
@@ -1172,5 +1235,4 @@ photo = null;
 wallpaper = null;
 }
 @Override
-public boolean isPauseScreen() { return false; }
-}
+public boolean isPauseScreen() { return false; }}
