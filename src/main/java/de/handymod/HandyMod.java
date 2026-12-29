@@ -28,13 +28,7 @@ public class HandyMod implements ClientModInitializer {
         final boolean[] started = {false};
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (!started[0]) { started[0] = true; reconnect(mc); }
-            while (open.consumeClick()) {
-                if (mc.screen == null && mc.player != null) {
-                    mc.setScreen(new PhoneScreen());
-                } else if (mc.screen instanceof PhoneScreen ps && ps.toggleMapCursor()) {
-                    // Wechselt zwischen Kamera-Steuerung und Mauszeiger in der Map-App
-                }
-            }
+            while (open.consumeClick()) if (mc.screen == null && mc.player != null) mc.setScreen(new PhoneScreen());
             tickPhoto(mc);
         });
     }
