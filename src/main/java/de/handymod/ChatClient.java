@@ -9,7 +9,7 @@ import java.util.concurrent.*;
 
 /** Spricht im Hintergrund mit dem Chat-Server, ohne das Spiel zu blockieren. */
 public class ChatClient {
-    public record Msg(String from, String to, String text) {}
+    public record Msg(String from, String to, String text, int photo) {}
 
     public final List<Msg> messages = new CopyOnWriteArrayList<>();
     public volatile List<String> online = List.of();
@@ -57,6 +57,35 @@ public class ChatClient {
         });
     }
 
+    public synchronized void sendPhoto(String to, byte[] png) {
+        if (exec == null) return;
+        exec.execute(() -> {
+            JsonObject o = new JsonObject();
+            o.addProperty("token", token);
+            o.addProperty("to", to);
+            o.addProperty("data", Base64.getEncoder().encodeToString(png));
+            try {
+                JsonObject r = post("/photo", o);
+                if (r.has("error")) status = r.get("error").getAsString();
+                else poll();
+            } catch (Exception e) { status = "Foto nicht gesendet"; }
+        });
+    }
+
+    public synchronized void fetchPhoto(int id, java.util.function.Consumer<byte[]> done) {
+        if (exec == null) return;
+        exec.execute(() -> {
+            JsonObject o = new JsonObject();
+            o.addProperty("token", token);
+            o.addProperty("id", id);
+            try {
+                JsonObject r = post("/get", o);
+                if (r.has("error")) status = r.get("error").getAsString();
+                else done.accept(Base64.getDecoder().decode(r.get("data").getAsString()));
+            } catch (Exception e) { status = "Foto nicht geladen"; }
+        });
+    }
+
     private void poll() {
         try {
             if (token == null) {
@@ -77,7 +106,8 @@ public class ChatClient {
             since = r.get("last").getAsLong();
             for (JsonElement el : r.getAsJsonArray("messages")) {
                 JsonObject m = el.getAsJsonObject();
-                messages.add(new Msg(m.get("from").getAsString(), m.get("to").getAsString(), m.get("text").getAsString()));
+                messages.add(new Msg(m.get("from").getAsString(), m.get("to").getAsString(), m.get("text").getAsString(),
+                        m.has("photo") ? m.get("photo").getAsInt() : 0));
             }
             while (messages.size() > 200) messages.remove(0);
             List<String> on = new ArrayList<>();

@@ -5,6 +5,7 @@ import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -17,12 +18,13 @@ public class HandyMod implements ClientModInitializer {
 
     private static int photoTicks = 0;
     private static boolean hudBefore;
+    private static CameraType cameraBefore;
 
     @Override
     public void onInitializeClient() {
         config = Config.load();
         KeyMapping open = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.handymod.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_P, KeyMapping.Category.MISC));
+                "key.handymod.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, KeyMapping.Category.MISC));
         final boolean[] started = {false};
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (!started[0]) { started[0] = true; reconnect(mc); }
@@ -36,7 +38,10 @@ public class HandyMod implements ClientModInitializer {
     }
 
     /** Handy zu, HUD aus, ein paar Ticks warten, dann knipsen. */
-    public static void takePhoto(Minecraft mc) {
+    public static void takePhoto(Minecraft mc, boolean selfie) {
+        if (photoTicks > 0) return;
+        cameraBefore = mc.options.getCameraType();
+        if (selfie) mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
         hudBefore = mc.options.hideGui;
         mc.options.hideGui = true;
         mc.setScreen(null);
@@ -53,6 +58,7 @@ public class HandyMod implements ClientModInitializer {
             }
         }));
         mc.options.hideGui = hudBefore;
+        mc.options.setCameraType(cameraBefore);
         if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("Foto gespeichert"));
     }
 }

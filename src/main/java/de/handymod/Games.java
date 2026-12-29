@@ -73,4 +73,74 @@ public final class Games {
             return -1;
         }
     }
+
+    public static class Game2048 {
+        public final int[] f = new int[16];
+        public int score = 0;
+        private final Random rnd = new Random();
+
+        public Game2048() { spawn(); spawn(); }
+
+        /** dir: 0 links, 1 rechts, 2 hoch, 3 runter */
+        public void move(int dir) {
+            boolean changed = false;
+            for (int line = 0; line < 4; line++) {
+                int[] idx = new int[4];
+                for (int i = 0; i < 4; i++) {
+                    int p = dir == 1 || dir == 3 ? 3 - i : i;
+                    idx[i] = dir < 2 ? line * 4 + p : p * 4 + line;
+                }
+                int[] out = new int[4];
+                int n = 0;
+                boolean merged = false;
+                for (int i : idx) {
+                    int v = f[i];
+                    if (v == 0) continue;
+                    if (n > 0 && out[n - 1] == v && !merged) { out[n - 1] *= 2; score += out[n - 1]; merged = true; }
+                    else { out[n++] = v; merged = false; }
+                }
+                for (int i = 0; i < 4; i++) { changed |= f[idx[i]] != out[i]; f[idx[i]] = out[i]; }
+            }
+            if (changed) spawn();
+        }
+
+        public boolean over() {
+            for (int i = 0; i < 16; i++) {
+                if (f[i] == 0) return false;
+                if (i % 4 < 3 && f[i] == f[i + 1]) return false;
+                if (i < 12 && f[i] == f[i + 4]) return false;
+            }
+            return true;
+        }
+
+        private void spawn() {
+            List<Integer> free = new ArrayList<>();
+            for (int i = 0; i < 16; i++) if (f[i] == 0) free.add(i);
+            if (!free.isEmpty()) f[free.get(rnd.nextInt(free.size()))] = rnd.nextInt(10) == 0 ? 4 : 2;
+        }
+    }
+
+    public static class Memory {
+        public final int[] card = new int[16];
+        public final boolean[] found = new boolean[16];
+        public int first = -1, second = -1, moves = 0;
+
+        public Memory() {
+            List<Integer> l = new ArrayList<>();
+            for (int i = 0; i < 16; i++) l.add(i / 2);
+            Collections.shuffle(l);
+            for (int i = 0; i < 16; i++) card[i] = l.get(i);
+        }
+
+        public boolean open(int i) { return found[i] || i == first || i == second; }
+
+        public void pick(int i) {
+            if (second >= 0) { first = -1; second = -1; }
+            if (open(i)) return;
+            if (first < 0) { first = i; return; }
+            second = i;
+            moves++;
+            if (card[first] == card[second]) { found[first] = true; found[second] = true; }
+        }
+    }
 }

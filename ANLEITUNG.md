@@ -25,9 +25,14 @@ Hinweis: Der Server prüft nicht, ob ein Minecraft-Name wirklich dir gehört. Nu
 nutzen (Code setzen). Der Server-Betreiber kann alle Nachrichten lesen.
 
 ## Bedienung
-- Handy öffnen: P (änderbar in der Steuerung)
+- Handy öffnen: H (änderbar in der Steuerung)
+- Laufen mit offenem Handy: unter "Optionen" einschalten (auf vielen Servern verboten!)
 - Chat: auf "An: alle" klicken, um eine Person privat anzuschreiben
 - Snake: WASD oder Pfeiltasten
 - Karte: "Y-Modus: AN" zeigt die Ebene auf deiner Höhe
 - Fotos: `config/handymod/fotos`
 - Eigener Hintergrund: PNG als `config/handymod/hintergrund.png`
+- Selfie: Kamera -> "Selfie"
+- Foto verschicken: im Chat Empfänger wählen, dann in der Galerie "Senden". Im Chat auf "[Foto ansehen]" klicken.
+- Foto als Hintergrund: Galerie -> "Hintergrund"
+- Spiele: Snake, Tic-Tac-Toe, 2048, Memory

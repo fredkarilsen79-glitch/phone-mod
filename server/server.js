@@ -6,6 +6,7 @@ const CODE = process.env.CODE || '';
 const epoch = Date.now();
 const users = new Map(); // name klein -> {name, token, seen, lastSend}
 const messages = [];
+const photos = new Map(); // id -> {from, to, data}
 let nextId = 1;
 
 const online = () => [...users.values()].filter(u => Date.now() - u.seen < 15000);
@@ -17,7 +18,8 @@ const reply = (res, status, obj) => {
 
 http.createServer((req, res) => {
   let body = '';
-  req.on('data', c => { body += c; if (body.length > 4096) req.destroy(); });
+  const max = req.url === '/photo' ? 700000 : 4096;
+  req.on('data', c => { body += c; if (body.length > max) req.destroy(); });
   req.on('end', () => {
     let d = {};
     try { d = JSON.parse(body || '{}') || {}; } catch { return reply(res, 400, { error: 'kaputt' }); }
@@ -29,7 +31,7 @@ http.createServer((req, res) => {
       if (!/^\w{1,16}$/.test(name)) return reply(res, 400, { error: 'ungueltiger Name' });
       const old = users.get(name.toLowerCase());
       if (old && Date.now() - old.seen < 60000) return reply(res, 409, { error: 'Name ist schon online' });
-      const u = { name, token: crypto.randomUUID(), seen: Date.now(), lastSend: 0 };
+      const u = { name, token: crypto.randomUUID(), seen: Date.now(), lastSend: 0, lastPhoto: 0 };
       users.set(name.toLowerCase(), u);
       return reply(res, 200, { token: u.token });
     }
@@ -46,6 +48,28 @@ http.createServer((req, res) => {
       messages.push({ id: nextId++, from: u.name, to: String(d.to || ''), text });
       if (messages.length > 500) messages.shift();
       return reply(res, 200, { ok: true });
+    }
+    if (req.url === '/photo') {
+      const png = Buffer.from(String(d.data || ''), 'base64');
+      const ok = png.length > 24 && png.length <= 500000 && png.toString('hex', 0, 8) === '89504e470d0a1a0a'
+        && png.readUInt32BE(16) <= 640 && png.readUInt32BE(20) <= 640;
+      if (!ok) return reply(res, 400, { error: 'Foto ungueltig' });
+      if (Date.now() - u.lastPhoto < 5000) return reply(res, 429, { error: 'Foto: kurz warten' });
+      u.lastPhoto = Date.now();
+      const id = nextId++;
+      const to = String(d.to || '');
+      photos.set(id, { from: u.name, to, data: png.toString('base64') });
+      if (photos.size > 40) photos.delete(photos.keys().next().value);
+      messages.push({ id, from: u.name, to, text: '[Foto ansehen]', photo: id });
+      if (messages.length > 500) messages.shift();
+      return reply(res, 200, { ok: true });
+    }
+    if (req.url === '/get') {
+      const p = photos.get(Number(d.id));
+      const me = u.name.toLowerCase();
+      if (!p || (p.to && p.to.toLowerCase() !== me && p.from.toLowerCase() !== me))
+        return reply(res, 404, { error: 'Foto nicht mehr da' });
+      return reply(res, 200, { data: p.data });
     }
     if (req.url === '/poll') {
       const me = u.name.toLowerCase();

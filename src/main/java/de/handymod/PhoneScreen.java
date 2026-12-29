@@ -1,9 +1,14 @@
 package de.handymod;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.InputStream;
 import java.nio.file.*;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -20,12 +25,24 @@ import net.minecraft.world.level.material.MapColor;
 import org.lwjgl.glfw.GLFW;
 
 public class PhoneScreen extends Screen {
-    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS }
+    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW }
 
     private static final int W = 160, H = 230;
-    private static final int[] COLORS = {0xFF1B1F3B, 0xFF0F3D3E, 0xFF4A1942, 0xFF2D2D2D, 0xFF6B2D0F};
+    private static final int[][] COLORS = {
+            {0xFF3A2D7D, 0xFF0E1030}, {0xFF12807A, 0xFF07222E}, {0xFFB0396F, 0xFF2A0F3D},
+            {0xFF4A4F5C, 0xFF121317}, {0xFFE0762F, 0xFF4A1530}};
+    private static final int[] ICON_COLORS = {0xFF34C759, 0xFF8E5CF7, 0xFF2D9CDB, 0xFFFF9F0A, 0xFFE84C88, 0xFF7D8491, 0xFFD9B310};
+    // Eigene 9x9-Pixelsymbole: Chat, Spiele, Karte, Kamera, Galerie, Optionen, Notizen
+    private static final String[][] ICONS = {
+            {".#######.", "#########", "##.#.#.##", "#########", "#########", ".#######.", "..##.....", ".##......", "........."},
+            {".........", ".#######.", "##.######", "#...##.##", "##.###.##", "#########", "###...###", "##.....##", "........."},
+            {"..#####..", ".##...##.", ".#.....#.", ".##...##.", "..##.##..", "...###...", "....#....", ".........", "..#####.."},
+            {".........", "...###...", "#########", "###...###", "##..#..##", "##.###.##", "##..#..##", "###...###", "#########"},
+            {"#########", "#.......#", "#....##.#", "#....##.#", "#..#....#", "#.###..##", "######.##", "#########", "........."},
+            {"....#....", ".#.###.#.", "..#####..", ".##...##.", "###...###", ".##...##.", "..#####..", ".#.###.#.", "....#...."},
+            {".#######.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.##..#.", ".#.....#.", ".#######."}};
 
-    private record Button(int x, int y, int w, int h, String label, Runnable action) {}
+    private record Button(int x, int y, int w, int h, String label, int icon, Runnable action) {}
     private record Image(Identifier id, int w, int h) {}
 
     private final List<Button> buttons = new ArrayList<>();
@@ -38,14 +55,22 @@ public class PhoneScreen extends Screen {
     private Image wallpaper, photo;
     private List<Path> photos = List.of();
     private final int[] mapPixels = new int[36 * 36];
+    private final Set<KeyMapping> held = new HashSet<>();
+    private Games.Game2048 g2048;
+    private Games.Memory memory;
+    private List<String> notes = new ArrayList<>();
+    private final List<int[]> photoLinks = new ArrayList<>();   // {y, fotoId}
+    private Path viewFile;
+    private static final Path NOTES = Config.DIR.resolve("notizen.txt");
+    private static final Path WALLPAPER = Config.DIR.resolve("hintergrund.png");
 
     public PhoneScreen() { super(Component.literal("Handy")); }
 
     @Override
     protected void init() {
         left = (width - W) / 2;
-        top = (height - H) / 2;
-        if (wallpaper == null) wallpaper = loadImage(Config.DIR.resolve("hintergrund.png"), "wallpaper");
+        top = (height - H) / 2 + 4;
+        if (wallpaper == null) wallpaper = loadImage(WALLPAPER, "wallpaper");
         open(app);
     }
 
@@ -55,25 +80,53 @@ public class PhoneScreen extends Screen {
         input = null;
         codeInput = null;
         buttons.clear();
-        if (app != App.HOME) button(4, H - 18, W - 8, 14, "Zurück", () -> open(App.HOME));
+        if (app != App.HOME) button(45, H - 16, W - 90, 12, "Home", () -> open(App.HOME));
         switch (app) {
             case HOME -> {
-                App[] apps = {App.CHAT, App.GAMES, App.MAP, App.CAMERA, App.GALLERY, App.SETTINGS};
-                String[] names = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen"};
+                App[] apps = {App.CHAT, App.GAMES, App.MAP, App.CAMERA, App.GALLERY, App.SETTINGS, App.NOTES};
+                String[] names = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen", "Notizen"};
                 for (int i = 0; i < apps.length; i++) {
                     App a = apps[i];
-                    button(12 + (i % 2) * 72, 30 + (i / 2) * 50, 64, 42, names[i], () -> open(a));
+                    buttons.add(new Button(left + 15 + (i % 3) * 49, top + 64 + (i / 3) * 47, 32, 32, names[i], i, () -> open(a)));
                 }
             }
             case CHAT -> {
                 input = box(4, H - 36, W - 40, 200, "");
-                setInitialFocus(input);
                 button(W - 34, H - 36, 30, 14, "OK", this::sendChat);
                 button(4, 16, W - 8, 12, "An: " + (chatTo.isEmpty() ? "alle" : chatTo), this::nextRecipient);
             }
             case GAMES -> {
-                button(20, 50, W - 40, 30, "Snake", () -> { snake = new Games.Snake(); open(App.SNAKE); });
-                button(20, 90, W - 40, 30, "Tic-Tac-Toe", () -> { ttt = new Games.TicTacToe(); open(App.TTT); });
+                button(20, 30, W - 40, 28, "Snake", () -> { snake = new Games.Snake(); open(App.SNAKE); });
+                button(20, 66, W - 40, 28, "Tic-Tac-Toe", () -> { ttt = new Games.TicTacToe(); open(App.TTT); });
+                button(20, 102, W - 40, 28, "2048", () -> { g2048 = new Games.Game2048(); open(App.G2048); });
+                button(20, 138, W - 40, 28, "Memory", () -> { memory = new Games.Memory(); open(App.MEMORY); });
+            }
+            case G2048 -> button(30, 180, W - 60, 16, "Neues Spiel", () -> g2048 = new Games.Game2048());
+            case MEMORY -> {
+                String[] signs = {"A", "B", "C", "D", "E", "F", "G", "H"};
+                for (int i = 0; i < 16; i++) {
+                    int c = i;
+                    button(12 + (i % 4) * 35, 34 + (i / 4) * 35, 32, 32, memory.open(i) ? signs[memory.card[i]] : "?",
+                            () -> { memory.pick(c); open(App.MEMORY); });
+                }
+                button(30, 182, W - 60, 16, "Neues Spiel", () -> { memory = new Games.Memory(); open(App.MEMORY); });
+            }
+            case NOTES -> {
+                loadNotes();
+                input = box(4, 18, W - 40, 26, "");
+                button(W - 34, 18, 30, 14, "+", this::addNote);
+                for (int i = 0; i < notes.size() && i < 10; i++) {
+                    int n = i;
+                    button(W - 18, 40 + i * 16, 14, 13, "x", () -> { notes.remove(n); saveNotes(); open(App.NOTES); });
+                }
+            }
+            case VIEW -> {
+                release(photo);
+                photo = loadImage(viewFile, "photo");
+                button(30, H - 36, W - 60, 14, "In Galerie speichern", () -> {
+                    copy(viewFile, Config.PHOTOS.resolve("foto_" + System.currentTimeMillis() + ".png"));
+                    open(App.GALLERY);
+                });
             }
             case TTT -> {
                 for (int i = 0; i < 9; i++) {
@@ -92,14 +145,25 @@ public class PhoneScreen extends Screen {
                 });
                 scanMap();
             }
-            case CAMERA -> button(30, 90, W - 60, 40, "Foto machen", () -> HandyMod.takePhoto(minecraft));
+            case CAMERA -> {
+                button(30, 60, W - 60, 40, "Foto machen", () -> HandyMod.takePhoto(minecraft, false));
+                button(30, 112, W - 60, 40, "Selfie", () -> HandyMod.takePhoto(minecraft, true));
+            }
             case GALLERY -> {
                 loadPhotos();
                 button(4, H - 36, 40, 14, "<", () -> showPhoto(photoIndex - 1));
                 button(W - 44, H - 36, 40, 14, ">", () -> showPhoto(photoIndex + 1));
                 button(48, H - 36, W - 96, 14, "Löschen", this::deletePhoto);
+                button(4, H - 54, 74, 14, "Senden", this::sendPhoto);
+                button(82, H - 54, 74, 14, "Hintergrund", this::setWallpaper);
             }
             case SETTINGS -> {
+                button(12, 8, W - 24, 16, "Laufen am Handy: " + (HandyMod.config.walk ? "AN" : "AUS"), () -> {
+                    HandyMod.config.walk = !HandyMod.config.walk;
+                    HandyMod.config.save();
+                    releaseMovement();
+                    open(App.SETTINGS);
+                });
                 button(12, 30, W - 24, 16, "Hintergrund: " + (HandyMod.config.background == 5 ? "eigenes Bild" : "Farbe " + (HandyMod.config.background + 1)), () -> {
                     HandyMod.config.background = (HandyMod.config.background + 1) % (wallpaper == null ? 5 : 6);
                     HandyMod.config.save();
@@ -118,7 +182,7 @@ public class PhoneScreen extends Screen {
     }
 
     private void button(int x, int y, int w, int h, String label, Runnable action) {
-        buttons.add(new Button(left + x, top + y, w, h, label, action));
+        buttons.add(new Button(left + x, top + y, w, h, label, -1, action));
     }
 
     private EditBox box(int x, int y, int w, int max, String value) {
@@ -126,6 +190,69 @@ public class PhoneScreen extends Screen {
         b.setMaxLength(max);
         b.setValue(value);
         return addRenderableWidget(b);
+    }
+
+    private void loadNotes() {
+        try { notes = Files.exists(NOTES) ? new ArrayList<>(Files.readAllLines(NOTES)) : new ArrayList<>(); }
+        catch (Exception e) { notes = new ArrayList<>(); }
+    }
+
+    private void saveNotes() {
+        try { Files.write(NOTES, notes); } catch (Exception e) { System.err.println("HandyMod: Notizen " + e); }
+    }
+
+    private void addNote() {
+        if (input == null || input.getValue().isBlank()) return;
+        if (notes.size() >= 10) return;
+        notes.add(input.getValue().trim());
+        saveNotes();
+        open(App.NOTES);
+    }
+
+    private static void copy(Path from, Path to) {
+        try { Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING); }
+        catch (Exception e) { System.err.println("HandyMod: Kopieren " + e); }
+    }
+
+    private void setWallpaper() {
+        if (photos.isEmpty()) return;
+        copy(photos.get(photoIndex), WALLPAPER);
+        release(wallpaper);
+        wallpaper = loadImage(WALLPAPER, "wallpaper");
+        HandyMod.config.background = 5;
+        HandyMod.config.save();
+        open(App.HOME);
+    }
+
+    /** Foto verkleinern (Breite 320) und an den ausgewaehlten Empfaenger schicken. */
+    private void sendPhoto() {
+        if (photos.isEmpty()) return;
+        Path file = photos.get(photoIndex);
+        String to = chatTo;
+        CompletableFuture.runAsync(() -> {
+            try (InputStream in = Files.newInputStream(file); NativeImage full = NativeImage.read(in)) {
+                int w = 320;
+                int h = Math.max(1, Math.min(640, full.getHeight() * w / full.getWidth()));
+                Path tmp = Config.DIR.resolve("senden.png");
+                try (NativeImage small = new NativeImage(w, h, false)) {
+                    full.resizeSubRectTo(0, 0, full.getWidth(), full.getHeight(), small);
+                    small.writeToFile(tmp);
+                }
+                HandyMod.chat.sendPhoto(to, Files.readAllBytes(tmp));
+            } catch (Exception e) { System.err.println("HandyMod: Senden " + e); }
+        });
+        open(App.CHAT);
+    }
+
+    private void viewPhoto(int id) {
+        HandyMod.chat.fetchPhoto(id, data -> minecraft.execute(() -> {
+            if (minecraft.screen != this) return;
+            try {
+                Path dir = Files.createDirectories(Config.DIR.resolve("chatfotos"));
+                viewFile = Files.write(dir.resolve("chat.png"), data);
+                open(App.VIEW);
+            } catch (Exception e) { System.err.println("HandyMod: Foto " + e); }
+        }));
     }
 
     private void sendChat() {
@@ -145,8 +272,30 @@ public class PhoneScreen extends Screen {
         input.setValue(draft);
     }
 
+    /** Gibt die Bewegungstasten an das Spiel weiter, ausser bei Snake oder beim Tippen. */
+    private void updateMovement() {
+        boolean allowed = HandyMod.config.walk && app != App.SNAKE && app != App.G2048
+                && !(input != null && input.isFocused())
+                && !(codeInput != null && codeInput.isFocused());
+        var o = minecraft.options;
+        for (KeyMapping m : new KeyMapping[]{o.keyUp, o.keyDown, o.keyLeft, o.keyRight, o.keyJump, o.keyShift, o.keySprint}) {
+            InputConstants.Key key = InputConstants.getKey(m.saveString());
+            boolean down = allowed && key.getType() == InputConstants.Type.KEYSYM
+                    && InputConstants.isKeyDown(minecraft.getWindow(), key.getValue());
+            // nur bei Aenderung setzen, sonst flackert "Schleichen: Umschalten"
+            if (down && held.add(m)) m.setDown(true);
+            else if (!down && held.remove(m)) m.setDown(false);
+        }
+    }
+
+    private void releaseMovement() {
+        held.forEach(m -> m.setDown(false));
+        held.clear();
+    }
+
     @Override
     public void tick() {
+        updateMovement();
         ticks++;
         if (app == App.SNAKE && ticks % 4 == 0) snake.step();
         if (app == App.MAP && ticks % 10 == 0) scanMap();
@@ -161,12 +310,27 @@ public class PhoneScreen extends Screen {
             if (k == GLFW.GLFW_KEY_A || k == GLFW.GLFW_KEY_LEFT) { snake.turn(-1, 0); return true; }
             if (k == GLFW.GLFW_KEY_D || k == GLFW.GLFW_KEY_RIGHT) { snake.turn(1, 0); return true; }
         }
-        if (app == App.CHAT && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) { sendChat(); return true; }
+        if (app == App.G2048) {
+            int dir = k == GLFW.GLFW_KEY_A || k == GLFW.GLFW_KEY_LEFT ? 0 : k == GLFW.GLFW_KEY_D || k == GLFW.GLFW_KEY_RIGHT ? 1
+                    : k == GLFW.GLFW_KEY_W || k == GLFW.GLFW_KEY_UP ? 2 : k == GLFW.GLFW_KEY_S || k == GLFW.GLFW_KEY_DOWN ? 3 : -1;
+            if (dir >= 0) { g2048.move(dir); return true; }
+        }
+        if (app == App.NOTES && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) { addNote(); return true; }
+        if (app == App.CHAT && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) { sendChat(); setFocused(null); return true; }
         return super.keyPressed(event);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        // Klick neben ein Textfeld beendet das Tippen
+        if ((input == null || !input.isMouseOver(event.x(), event.y()))
+                && (codeInput == null || !codeInput.isMouseOver(event.x(), event.y()))) setFocused(null);
+        if (app == App.CHAT)
+            for (int[] l : List.copyOf(photoLinks))
+                if (event.x() >= left + 4 && event.x() < left + W - 4 && event.y() >= l[0] && event.y() < l[0] + 10) {
+                    viewPhoto(l[1]);
+                    return true;
+                }
         for (Button b : List.copyOf(buttons)) {
             if (event.x() >= b.x && event.x() < b.x + b.w && event.y() >= b.y && event.y() < b.y + b.h) {
                 b.action.run();
@@ -181,14 +345,36 @@ public class PhoneScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        g.fill(left - 5, top - 8, left + W + 5, top + H + 8, 0xFF000000);
+        rounded(g, left - 7, top - 15, W + 14, H + 22, 0xFF8A8F9C);   // Metallrahmen
+        rounded(g, left - 5, top - 13, W + 10, H + 18, 0xFF07070A);
+        g.fill(left + W + 7, top + 30, left + W + 9, top + 58, 0xFF8A8F9C);
         int bg = HandyMod.config.background;
-        if (bg == 5 && wallpaper != null)
-            g.blit(RenderPipelines.GUI_TEXTURED, wallpaper.id, left, top, 0, 0, W, H, wallpaper.w, wallpaper.h, wallpaper.w, wallpaper.h);
-        else g.fill(left, top, left + W, top + H, COLORS[Math.floorMod(bg, COLORS.length)]);
+        if (bg == 5 && wallpaper != null) {
+            int cw = Math.min(wallpaper.w, wallpaper.h * W / H);
+            int ch = Math.min(wallpaper.h, wallpaper.w * H / W);
+            g.blit(RenderPipelines.GUI_TEXTURED, wallpaper.id, left, top, (wallpaper.w - cw) / 2f, (wallpaper.h - ch) / 2f,
+                    W, H, cw, ch, wallpaper.w, wallpaper.h);
+        } else {
+            int[] c = COLORS[Math.floorMod(bg, COLORS.length)];
+            g.fillGradient(left, top, left + W, top + H, c[0], c[1]);
+        }
+        // Statusleiste: Uhrzeit, Kamera-Aussparung, Akku
+        String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+        g.text(font, time, left + 3, top - 10, 0xFFFFFFFF);
+        rounded(g, left + W / 2 - 16, top - 10, 32, 8, 0xFF1A1A20);
+        g.fill(left + W - 18, top - 9, left + W - 4, top - 3, 0xFFFFFFFF);
+        g.fill(left + W - 4, top - 7, left + W - 2, top - 5, 0xFFFFFFFF);
+        g.fill(left + W - 17, top - 8, left + W - 8, top - 4, 0xFF34C759);
 
         switch (app) {
-            case HOME -> g.centeredText(font, "Handy", left + W / 2, top + 8, 0xFFFFFFFF);
+            case HOME -> {
+                g.pose().pushMatrix();
+                g.pose().translate(left + W / 2f, top + 16);
+                g.pose().scale(3f, 3f);
+                g.centeredText(font, time, 0, 0, 0xFFFFFFFF);
+                g.pose().popMatrix();
+                g.centeredText(font, "Hallo " + minecraft.getUser().getName(), left + W / 2, top + 46, 0xCCFFFFFF);
+            }
             case CHAT -> renderChat(g);
             case SNAKE -> renderSnake(g);
             case TTT -> {
@@ -197,36 +383,82 @@ public class PhoneScreen extends Screen {
                 g.centeredText(font, s, left + W / 2, top + 16, 0xFFFFFFFF);
             }
             case MAP -> renderMap(g);
+            case VIEW -> renderPhoto(g);
+            case G2048 -> render2048(g);
+            case MEMORY -> g.centeredText(font, "Züge: " + memory.moves, left + W / 2, top + 14, 0xFFFFFFFF);
+            case NOTES -> {
+                g.centeredText(font, "Notizen", left + W / 2, top + 5, 0xFFFFFFFF);
+                for (int i = 0; i < notes.size() && i < 10; i++) {
+                    g.fill(left + 4, top + 40 + i * 16, left + W - 20, top + 53 + i * 16, 0x88000000);
+                    g.text(font, font.plainSubstrByWidth(notes.get(i), W - 30), left + 7, top + 43 + i * 16, 0xFFFFFFFF);
+                }
+            }
             case GALLERY -> renderPhoto(g);
             case SETTINGS -> {
                 g.text(font, "Chat-Server (URL)", left + 12, top + 66, 0xFFFFFFFF);
                 g.text(font, "Code (optional)", left + 12, top + 101, 0xFFFFFFFF);
                 g.centeredText(font, HandyMod.chat.status, left + W / 2, top + 164, 0xFFAAAAAA);
-                g.text(font, "Eigener Hintergrund:", left + 12, top + 184, 0xFFAAAAAA);
-                g.text(font, "config/handymod/", left + 12, top + 194, 0xFFAAAAAA);
-                g.text(font, "hintergrund.png", left + 12, top + 204, 0xFFAAAAAA);
+                g.text(font, "Eigener Hintergrund:", left + 12, top + 180, 0xFFAAAAAA);
+                g.text(font, "config/handymod/", left + 12, top + 190, 0xFFAAAAAA);
+                g.text(font, "hintergrund.png", left + 12, top + 200, 0xFFAAAAAA);
             }
             default -> {}
         }
         for (Button b : buttons) {
             boolean hover = mouseX >= b.x && mouseX < b.x + b.w && mouseY >= b.y && mouseY < b.y + b.h;
-            g.fill(b.x, b.y, b.x + b.w, b.y + b.h, hover ? 0xCC5C6BC0 : 0x99000000);
-            g.centeredText(font, b.label, b.x + b.w / 2, b.y + (b.h - 8) / 2, 0xFFFFFFFF);
+            if (b.icon >= 0) {
+                int lift = hover ? 2 : 0;
+                rounded(g, b.x, b.y - lift, b.w, b.h, ICON_COLORS[b.icon]);
+                g.fill(b.x + 3, b.y + 1 - lift, b.x + b.w - 3, b.y + 3 - lift, 0x55FFFFFF);
+                for (int row = 0; row < 9; row++)
+                    for (int col = 0; col < 9; col++)
+                        if (ICONS[b.icon][row].charAt(col) == '#')
+                            g.fill(b.x + 3 + col * 3, b.y + 3 - lift + row * 3, b.x + 6 + col * 3, b.y + 6 - lift + row * 3, 0xFFFFFFFF);
+                g.centeredText(font, b.label, b.x + b.w / 2, b.y + b.h + 4, 0xFFFFFFFF);
+            } else {
+                rounded(g, b.x, b.y, b.w, b.h, hover ? 0xCC6C7BE0 : 0x88000000);
+                g.centeredText(font, b.label, b.x + b.w / 2, b.y + (b.h - 8) / 2, 0xFFFFFFFF);
+            }
         }
         super.extractRenderState(g, mouseX, mouseY, delta);
+    }
+
+    /** Rechteck mit abgerundeten Ecken (ohne doppelt gezeichnete Pixel). */
+    private static void rounded(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
+        int[] inset = {4, 2, 1, 1};
+        for (int i = 0; i < 4; i++) {
+            g.fill(x + inset[i], y + i, x + w - inset[i], y + i + 1, color);
+            g.fill(x + inset[i], y + h - 1 - i, x + w - inset[i], y + h - i, color);
+        }
+        g.fill(x, y + 4, x + w, y + h - 4, color);
     }
 
     private void renderChat(GuiGraphicsExtractor g) {
         g.centeredText(font, HandyMod.chat.status, left + W / 2, top + 4, 0xFFAAAAAA);
         g.fill(left + 4, top + 31, left + W - 4, top + H - 40, 0x99000000);
         int y = top + H - 50;
+        photoLinks.clear();
         List<ChatClient.Msg> list = HandyMod.chat.messages;
         for (int i = list.size() - 1; i >= 0 && y > top + 32; i--) {
             ChatClient.Msg m = list.get(i);
             String prefix = m.to().isEmpty() ? m.from() : m.from() + " -> " + m.to();
             var lines = font.split(Component.literal(prefix + ": " + m.text()), W - 14);
             for (int j = lines.size() - 1; j >= 0 && y > top + 32; j--, y -= 10)
-                g.text(font, lines.get(j), left + 7, y, m.to().isEmpty() ? 0xFFFFFFFF : 0xFFFFD54F);
+            {
+                if (m.photo() > 0) photoLinks.add(new int[]{y, m.photo()});
+                g.text(font, lines.get(j), left + 7, y, m.photo() > 0 ? 0xFF80D8FF : m.to().isEmpty() ? 0xFFFFFFFF : 0xFFFFD54F);
+            }
+        }
+    }
+
+    private void render2048(GuiGraphicsExtractor g) {
+        g.centeredText(font, "Punkte: " + g2048.score + (g2048.over() ? " - Ende" : ""), left + W / 2, top + 8, 0xFFFFFFFF);
+        g.centeredText(font, "WASD / Pfeile", left + W / 2, top + 20, 0xAAFFFFFF);
+        for (int i = 0; i < 16; i++) {
+            int x = left + 12 + (i % 4) * 35, y = top + 34 + (i / 4) * 35, v = g2048.f[i];
+            int heat = v == 0 ? 0 : Math.min(11, Integer.numberOfTrailingZeros(v));
+            rounded(g, x, y, 32, 32, v == 0 ? 0x66000000 : 0xFF000000 | (90 + heat * 15) << 16 | (110 - heat * 6) << 8 | 60);
+            if (v > 0) g.centeredText(font, String.valueOf(v), x + 16, y + 12, 0xFFFFFFFF);
         }
     }
 
@@ -306,12 +538,12 @@ public class PhoneScreen extends Screen {
 
     private void renderPhoto(GuiGraphicsExtractor g) {
         if (photo == null) {
-            g.centeredText(font, "Keine Fotos", left + W / 2, top + 90, 0xFFFFFFFF);
+            g.centeredText(font, "Kein Foto", left + W / 2, top + 90, 0xFFFFFFFF);
             return;
         }
-        float scale = Math.min((W - 8f) / photo.w, 170f / photo.h);
+        float scale = Math.min((W - 8f) / photo.w, 150f / photo.h);
         int w = (int) (photo.w * scale), h = (int) (photo.h * scale);
-        g.centeredText(font, (photoIndex + 1) + " / " + photos.size(), left + W / 2, top + 6, 0xFFFFFFFF);
+        if (app == App.GALLERY) g.centeredText(font, (photoIndex + 1) + " / " + photos.size(), left + W / 2, top + 6, 0xFFFFFFFF);
         g.blit(RenderPipelines.GUI_TEXTURED, photo.id, left + (W - w) / 2, top + 22, 0, 0, w, h, photo.w, photo.h, photo.w, photo.h);
     }
 
@@ -334,6 +566,7 @@ public class PhoneScreen extends Screen {
 
     @Override
     public void removed() {
+        releaseMovement();
         release(photo);
         release(wallpaper);
         photo = null;
