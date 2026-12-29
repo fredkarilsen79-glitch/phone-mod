@@ -35,6 +35,7 @@ public class PhoneScreen extends Screen {
     private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW, FLAPPY, MINESWEEPER, PONG, SIMON, CALC }
 
     private static final int W = 160, H = 230;
+    private static final float[] SCALES = {1.0f, 0.85f, 0.70f, 0.55f};
     private static final int[][] COLORS = {
             {0xFF3A2D7D, 0xFF0E1030}, {0xFF12807A, 0xFF07222E}, {0xFFB0396F, 0xFF2A0F3D},
             {0xFF4A4F5C, 0xFF121317}, {0xFFE0762F, 0xFF4A1530}};
@@ -92,13 +93,26 @@ public class PhoneScreen extends Screen {
 
     public PhoneScreen() { super(Component.literal("Handy")); }
 
+    private float getScale() {
+        return SCALES[Math.floorMod(HandyMod.config.scale, SCALES.length)];
+    }
+
+    private double toPhoneX(double screenX) {
+        return left + (screenX - left) / getScale();
+    }
+
+    private double toPhoneY(double screenY) {
+        return top + (screenY - top) / getScale();
+    }
+
     private void updateLayout() {
+        float s = getScale();
         if (HandyMod.config.leftHand) {
-            left = 14;
-            top = Math.max(18, height - H - 8);
+            left = 10;
+            top = Math.max(18, (int) (height - (H + 8) * s));
         } else {
-            left = (width - W) / 2;
-            top = (height - H) / 2 + 4;
+            left = (int) ((width - W * s) / 2f);
+            top = (int) ((height - H * s) / 2f + 4);
         }
     }
 
@@ -273,31 +287,37 @@ public class PhoneScreen extends Screen {
                 button(82, H - 54, 74, 14, "Hintergrund", this::setWallpaper);
             }
             case SETTINGS -> {
-                button(12, 6, W - 24, 15, "Handy: " + (HandyMod.config.leftHand ? "Linke Hand" : "Mitte"), () -> {
+                int pct = Math.round(getScale() * 100);
+                button(12, 4, (W - 28) / 2, 14, "Größe: " + pct + "%", () -> {
+                    HandyMod.config.scale = (HandyMod.config.scale + 1) % SCALES.length;
+                    HandyMod.config.save();
+                    open(App.SETTINGS);
+                });
+                button(16 + (W - 28) / 2, 4, (W - 28) / 2, 14, HandyMod.config.leftHand ? "Linke Hand" : "Mitte", () -> {
                     HandyMod.config.leftHand = !HandyMod.config.leftHand;
                     HandyMod.config.save();
                     open(App.SETTINGS);
                 });
-                button(12, 24, W - 24, 15, "Map-Aktion: " + (HandyMod.config.mapAction ? "AN" : "AUS"), () -> {
+                button(12, 21, W - 24, 14, "Map-Aktion: " + (HandyMod.config.mapAction ? "AN" : "AUS"), () -> {
                     HandyMod.config.mapAction = !HandyMod.config.mapAction;
                     HandyMod.config.save();
                     releaseMovement();
                     open(App.SETTINGS);
                 });
-                button(12, 42, W - 24, 15, "Laufen am Handy: " + (HandyMod.config.walk ? "AN" : "AUS"), () -> {
+                button(12, 38, W - 24, 14, "Laufen am Handy: " + (HandyMod.config.walk ? "AN" : "AUS"), () -> {
                     HandyMod.config.walk = !HandyMod.config.walk;
                     HandyMod.config.save();
                     releaseMovement();
                     open(App.SETTINGS);
                 });
-                button(12, 60, W - 24, 15, "Hintergrund: " + (HandyMod.config.background == 5 ? "eigenes Bild" : "Farbe " + (HandyMod.config.background + 1)), () -> {
+                button(12, 55, W - 24, 14, "Hintergrund: " + (HandyMod.config.background == 5 ? "eigenes Bild" : "Farbe " + (HandyMod.config.background + 1)), () -> {
                     HandyMod.config.background = (HandyMod.config.background + 1) % (wallpaper == null ? 5 : 6);
                     HandyMod.config.save();
                     open(App.SETTINGS);
                 });
-                input = box(12, 90, W - 24, 200, HandyMod.config.server);
-                codeInput = box(12, 120, W - 24, 64, HandyMod.config.code);
-                button(30, 142, W - 60, 15, "Verbinden", () -> {
+                input = box(12, 84, W - 24, 200, HandyMod.config.server);
+                codeInput = box(12, 113, W - 24, 64, HandyMod.config.code);
+                button(30, 134, W - 60, 14, "Verbinden", () -> {
                     HandyMod.config.server = input.getValue().trim();
                     HandyMod.config.code = codeInput.getValue();
                     HandyMod.config.save();
@@ -585,16 +605,18 @@ public class PhoneScreen extends Screen {
         if (isMapCameraActive()) {
             return true;
         }
-        if ((input == null || !input.isMouseOver(event.x(), event.y()))
-                && (codeInput == null || !codeInput.isMouseOver(event.x(), event.y()))) setFocused(null);
+        double px = toPhoneX(event.x());
+        double py = toPhoneY(event.y());
+        if ((input == null || !input.isMouseOver(px, py))
+                && (codeInput == null || !codeInput.isMouseOver(px, py))) setFocused(null);
         if (app == App.CHAT)
             for (int[] l : List.copyOf(photoLinks))
-                if (event.x() >= left + 4 && event.x() < left + W - 4 && event.y() >= l[0] && event.y() < l[0] + 10) {
+                if (px >= left + 4 && px < left + W - 4 && py >= l[0] && py < l[0] + 10) {
                     viewPhoto(l[1]);
                     return true;
                 }
         for (Button b : List.copyOf(buttons)) {
-            if (event.x() >= b.x && event.x() < b.x + b.w && event.y() >= b.y && event.y() < b.y + b.h) {
+            if (px >= b.x && px < b.x + b.w && py >= b.y && py < b.y + b.h) {
                 if (app == App.MINESWEEPER && event.button() == 1 && b.y < top + 188) {
                     int col = (b.x - (left + 10)) / 20;
                     int row = (b.y - (top + 26)) / 20;
@@ -610,11 +632,16 @@ public class PhoneScreen extends Screen {
                 }
             }
         }
-        if (app == App.FLAPPY && event.button() == 0 && event.x() >= left && event.x() < left + W && event.y() >= top + 20 && event.y() < top + H - 20) {
+        if (app == App.FLAPPY && event.button() == 0 && px >= left && px < left + W && py >= top + 20 && py < top + H - 20) {
             flappy.flap();
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return super.mouseClicked(new MouseButtonEvent(px, py, event.buttonInfo()), doubleClick);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        return super.mouseReleased(new MouseButtonEvent(toPhoneX(event.x()), toPhoneY(event.y()), event.buttonInfo()));
     }
 
     @Override
@@ -622,6 +649,15 @@ public class PhoneScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        float s = getScale();
+        int pmx = (int) toPhoneX(mouseX);
+        int pmy = (int) toPhoneY(mouseY);
+
+        g.pose().pushMatrix();
+        g.pose().translate(left, top);
+        g.pose().scale(s, s);
+        g.pose().translate(-left, -top);
+
         rounded(g, left - 7, top - 15, W + 14, H + 22, 0xFF8A8F9C);
         rounded(g, left - 5, top - 13, W + 10, H + 18, 0xFF07070A);
         g.fill(left + W + 7, top + 30, left + W + 9, top + 58, 0xFF8A8F9C);
@@ -666,8 +702,8 @@ public class PhoneScreen extends Screen {
             }
             case TTT -> {
                 int w = ttt.winner();
-                String s = w == 1 ? "Du gewinnst!" : w == 2 ? "Computer gewinnt" : ttt.full() ? "Unentschieden" : "Du bist X";
-                g.centeredText(font, s, left + W / 2, top + 16, w == 1 ? 0xFF69F0AE : w == 2 ? 0xFFFF5252 : 0xFFFFFFFF);
+                String sTxt = w == 1 ? "Du gewinnst!" : w == 2 ? "Computer gewinnt" : ttt.full() ? "Unentschieden" : "Du bist X";
+                g.centeredText(font, sTxt, left + W / 2, top + 16, w == 1 ? 0xFF69F0AE : w == 2 ? 0xFFFF5252 : 0xFFFFFFFF);
             }
             case MAP -> renderMap(g);
             case VIEW -> renderPhoto(g);
@@ -691,12 +727,12 @@ public class PhoneScreen extends Screen {
             }
             case GALLERY -> renderPhoto(g);
             case SETTINGS -> {
-                g.text(font, "Chat-Server (URL)", left + 12, top + 79, 0xFFFFFFFF);
-                g.text(font, "Code (optional)", left + 12, top + 109, 0xFFFFFFFF);
-                g.centeredText(font, HandyMod.chat.status, left + W / 2, top + 162, 0xFFAAAAAA);
-                g.text(font, "Eigener Hintergrund:", left + 12, top + 176, 0xFFAAAAAA);
-                g.text(font, "config/handymod/", left + 12, top + 186, 0xFFAAAAAA);
-                g.text(font, "hintergrund.png", left + 12, top + 196, 0xFFAAAAAA);
+                g.text(font, "Chat-Server (URL)", left + 12, top + 73, 0xFFFFFFFF);
+                g.text(font, "Code (optional)", left + 12, top + 102, 0xFFFFFFFF);
+                g.centeredText(font, HandyMod.chat.status, left + W / 2, top + 153, 0xFFAAAAAA);
+                g.text(font, "Eigener Hintergrund:", left + 12, top + 168, 0xFFAAAAAA);
+                g.text(font, "config/handymod/", left + 12, top + 178, 0xFFAAAAAA);
+                g.text(font, "hintergrund.png", left + 12, top + 188, 0xFFAAAAAA);
             }
             default -> {}
         }
@@ -707,7 +743,7 @@ public class PhoneScreen extends Screen {
 
         int buttonIdx = 0;
         for (Button b : buttons) {
-            boolean hover = !isMapCameraActive() && mouseX >= b.x && mouseX < b.x + b.w && mouseY >= b.y && mouseY < b.y + b.h;
+            boolean hover = !isMapCameraActive() && pmx >= b.x && pmx < b.x + b.w && pmy >= b.y && pmy < b.y + b.h;
             if (b.icon >= 0) {
                 int lift = hover ? 2 : 0;
                 rounded(g, b.x, b.y - lift, b.w, b.h, ICON_COLORS[b.icon]);
@@ -779,7 +815,8 @@ public class PhoneScreen extends Screen {
             g.centeredText(font, hint, left + W / 2, top - 25, 0xEEFFFF55);
         }
 
-        super.extractRenderState(g, mouseX, mouseY, delta);
+        super.extractRenderState(g, pmx, pmy, delta);
+        g.pose().popMatrix();
     }
 
     private static void rounded(GuiGraphicsExtractor g, int x, int y, int w, int h, int color) {
@@ -871,32 +908,34 @@ public class PhoneScreen extends Screen {
         g.fill(ox, oy + Games.Flappy.H - 7, ox + Games.Flappy.W, oy + Games.Flappy.H, 0xFFD7CCC8);
 
         for (int[] p : flappy.pipes) {
-            int px1 = Math.max(0, p[0]), px2 = Math.
-min(Games.Flappy.W, p [0] + 18);
-if (px2 > px1) {
-int topH = Math.max(0, p [1] - 24);
-int botY = Math.min(Games.Flappy.H - 10, p [1] + 24);
-if (topH > 0) {
-g.fill(ox + px1, oy, ox + px2, oy + topH, 0xFF43A047);
-g.fill(ox + px1, oy + Math.max(0, topH - 5), ox + px2, oy + topH, 0xFF2E7D32);
-}
-if (botY < Games.Flappy.H - 10) {
-g.fill(ox + px1, oy + botY, ox + px2, oy + Games.Flappy.H - 10, 0xFF43A047);
-g.fill(ox + px1, oy + botY, ox + px2, oy + Math.min(Games.Flappy.H - 10, botY + 5), 0xFF2E7D32);
-}
-}
-}
-int by = (int) flappy.birdY;
-g.fill(ox + 24, oy + by + 1, ox + 34, oy + by + 9, 0xFFFFCA28);
-g.fill(ox + 25, oy + by, ox + 33, oy + by + 10, 0xFFFFCA28);
-g.fill(ox + 25, oy + by + 4, ox + 29, oy + by + 7, 0xFFFFF59D);
-g.fill(ox + 30, oy + by + 2, ox + 32, oy + by + 4, 0xFFFFFFFF);
-g.fill(ox + 31, oy + by + 2, ox + 32, oy + by + 3, 0xFF111111);
-g.fill(ox + 34, oy + by + 4, ox + 36, oy + by + 6, 0xFFFF7043);
-}
-private void renderPong(GuiGraphicsExtractor g) {
-int ox = left + 10, oy = top + 24;
-String title = pong.over ? (pong.s1 >= 5 ? "Du gewinnst!" : "KI gewinnt!") : (pong.s1 + " : " + pong.s2);
+            int px1 = Math.max(0, p[0]), px2 = Math.min(Games.Flappy.W, p[0] + 18);
+            if (px2 > px1) {
+                int topH = Math.max(0, p[1] - 24);
+                int botY = Math.min(Games.Flappy.H - 10, p[1] + 24);
+                if (topH > 0) {
+                    g.fill(ox + px1, oy, ox + px2, oy + topH, 0xFF43A047);
+                    g.fill(ox + px1, oy + Math.max(0, topH - 5), ox + px2, oy + topH, 0xFF2E7D32);
+                }
+                if (botY < Games.Flappy.H - 10) {
+                    g.fill(ox + px1, oy + botY, ox + px2, oy + Games.Flappy.H - 10, 0xFF43A047);
+                    g.fill(ox + px1, oy + botY, ox + px2, oy + Math.min(Games.Flappy.H - 10, botY + 5), 0xFF2E7D32);
+                }
+            }
+        }
+
+        int by = (int) flappy.birdY;
+        g.fill(ox + 24, oy + by + 1, ox + 34, oy + by + 9, 0xFFFFCA28);
+        g.fill(ox + 25, oy + by, ox + 33, oy + by + 10, 0xFFFFCA28);
+        g.fill(ox + 25, oy + by + 4, ox + 29, oy + by + 7, 0xFFFFF59D);
+        g.fill(ox + 30, oy + by + 2, ox + 32, oy + by + 4, 0xFFFFFFFF);
+        g.fill(ox + 31, oy + by + 2, ox + 32, oy + by + 3, 0xFF111111);
+        g.fill(ox + 34, oy + by + 4, ox + 36, oy + by + 6, 0xFFFF7043);
+    }
+
+    private void renderPong(GuiGraphicsExtractor g) {
+        int ox = left + 10, oy = top + 24;
+        String title = pong.over ? (pong.s1 >= 5 ? "Du gewinnst!" : "KI gewinnt!") : (pong.s1 + " : " + pong
+.s2);
 g.text(font, title, left + 6, top + 6, pong.over ? (pong.s1 >= 5 ? 0xFF69F0AE : 0xFFFF5252) : 0xFFFFFFFF);
 g.fill(ox - 1, oy - 1, ox + Games.Pong.W + 1, oy + Games.Pong.H + 1, 0xFF37474F);
 g.fill(ox, oy, ox + Games.Pong.W, oy + Games.Pong.H, 0xFF0E131A);
@@ -1027,22 +1066,27 @@ g.text(font, "Kein Block so", ox + 2, oy + 2, mark);
 }
 @Override
 public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-if (app == App.MAP && !isMapCameraActive() && overMap(x, y) && scrollY != 0) {
+double px = toPhoneX(x);
+double py = toPhoneY(y);
+if (app == App.MAP && !isMapCameraActive() && overMap(px, py) && scrollY != 0) {
 zoom = Math.max(0, Math.min(ZOOMS.length - 1, zoom + (scrollY > 0 ? -1 : 1)));
 scanMap();
 return true;
 }
-return super.mouseScrolled(x, y, scrollX, scrollY);
+return super.mouseScrolled(px, py, scrollX, scrollY);
 }
 @Override
 public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-if (app == App.MAP && !isMapCameraActive() && overMap(event.x(), event.y()) && minecraft.player != null) {
-panX = Math.max(-512, Math.min(512, panX - dx / 4 * ZOOMS[zoom]));
-panZ = Math.max(-512, Math.min(512, panZ - dy / 4 * ZOOMS[zoom]));
+double px = toPhoneX(event.x());
+double py = toPhoneY(event.y());
+float s = getScale();
+if (app == App.MAP && !isMapCameraActive() && overMap(px, py) && minecraft.player != null) {
+panX = Math.max(-512, Math.min(512, panX - (dx / s) / 4 * ZOOMS[zoom]));
+panZ = Math.max(-512, Math.min(512, panZ - (dy / s) / 4 * ZOOMS[zoom]));
 scanMap();
 return true;
 }
-return super.mouseDragged(event, dx, dy);
+return super.mouseDragged(new MouseButtonEvent(px, py, event.buttonInfo()), dx / s, dy / s);
 }
 private static boolean isSupportedImage(Path p) {
 if (!Files.isRegularFile(p)) return false;
