@@ -28,7 +28,7 @@ import net.minecraft.world.level.material.MapColor;
 import org.lwjgl.glfw.GLFW;
 
 public class PhoneScreen extends Screen {
-    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW }
+    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW, FLAPPY, MINESWEEPER, PONG, SIMON }
 
     private static final int W = 160, H = 230;
     private static final int[][] COLORS = {
@@ -71,6 +71,10 @@ public class PhoneScreen extends Screen {
     private final Set<KeyMapping> held = new HashSet<>();
     private Games.Game2048 g2048;
     private Games.Memory memory;
+    private Games.Flappy flappy;
+    private Games.Minesweeper minesweeper;
+    private Games.Pong pong;
+    private Games.Simon simon;
     private List<String> notes = new ArrayList<>();
     private final List<int[]> photoLinks = new ArrayList<>();   // {y, fotoId}
     private Path viewFile;
@@ -109,10 +113,14 @@ public class PhoneScreen extends Screen {
                 button(4, 16, W - 8, 12, "An: " + (chatTo.isEmpty() ? "alle" : chatTo), this::nextRecipient);
             }
             case GAMES -> {
-                button(20, 30, W - 40, 28, "Snake", () -> { snake = new Games.Snake(); open(App.SNAKE); });
-                button(20, 66, W - 40, 28, "Tic-Tac-Toe", () -> { ttt = new Games.TicTacToe(); open(App.TTT); });
-                button(20, 102, W - 40, 28, "2048", () -> { g2048 = new Games.Game2048(); open(App.G2048); });
-                button(20, 138, W - 40, 28, "Memory", () -> { memory = new Games.Memory(); open(App.MEMORY); });
+                button(10, 22, 67, 34, "Snake", () -> { snake = new Games.Snake(); open(App.SNAKE); });
+                button(83, 22, 67, 34, "TicTacToe", () -> { ttt = new Games.TicTacToe(); open(App.TTT); });
+                button(10, 62, 67, 34, "2048", () -> { g2048 = new Games.Game2048(); open(App.G2048); });
+                button(83, 62, 67, 34, "Memory", () -> { memory = new Games.Memory(); open(App.MEMORY); });
+                button(10, 102, 67, 34, "Flappy", () -> { flappy = new Games.Flappy(); open(App.FLAPPY); });
+                button(83, 102, 67, 34, "Minesweeper", () -> { minesweeper = new Games.Minesweeper(); open(App.MINESWEEPER); });
+                button(10, 142, 67, 34, "Pong", () -> { pong = new Games.Pong(); open(App.PONG); });
+                button(83, 142, 67, 34, "Simon", () -> { simon = new Games.Simon(); open(App.SIMON); });
             }
             case G2048 -> button(30, 180, W - 60, 16, "Neues Spiel", () -> g2048 = new Games.Game2048());
             case MEMORY -> {
@@ -123,6 +131,30 @@ public class PhoneScreen extends Screen {
                             () -> { memory.pick(c); open(App.MEMORY); });
                 }
                 button(30, 182, W - 60, 16, "Neues Spiel", () -> { memory = new Games.Memory(); open(App.MEMORY); });
+            }
+            case FLAPPY -> button(W - 44, 4, 40, 12, "Neu", () -> { flappy = new Games.Flappy(); });
+            case MINESWEEPER -> {
+                for (int i = 0; i < Games.Minesweeper.W * Games.Minesweeper.H; i++) {
+                    int c = i;
+                    String txt = "";
+                    if (minesweeper.open[i]) {
+                        txt = minesweeper.mine[i] ? "*" : (minesweeper.adj[i] > 0 ? String.valueOf(minesweeper.adj[i]) : "");
+                    } else if (minesweeper.flag[i]) {
+                        txt = "F";
+                    }
+                    button(10 + (i % Games.Minesweeper.W) * 20, 26 + (i / Games.Minesweeper.W) * 20, 18, 18, txt,
+                            () -> { minesweeper.reveal(c); open(App.MINESWEEPER); });
+                }
+                button(30, 190, W - 60, 14, "Neues Spiel", () -> { minesweeper = new Games.Minesweeper(); open(App.MINESWEEPER); });
+            }
+            case PONG -> button(W - 44, 4, 40, 12, "Neu", () -> { pong = new Games.Pong(); });
+            case SIMON -> {
+                String[] labels = {"Rot", "Grün", "Blau", "Gelb"};
+                for (int i = 0; i < 4; i++) {
+                    int p = i;
+                    button(18 + (i % 2) * 64, 42 + (i / 2) * 64, 60, 60, labels[i], () -> simon.press(p));
+                }
+                button(30, 178, W - 60, 16, "Neues Spiel", () -> { simon = new Games.Simon(); });
             }
             case NOTES -> {
                 loadNotes();
@@ -297,9 +329,10 @@ public class PhoneScreen extends Screen {
         input.setValue(draft);
     }
 
-    /** Gibt die Bewegungstasten an das Spiel weiter, ausser bei Snake oder beim Tippen. */
+    /** Gibt die Bewegungstasten an das Spiel weiter, ausser bei Spielen oder beim Tippen. */
     private void updateMovement() {
-        boolean allowed = HandyMod.config.walk && app != App.SNAKE && app != App.G2048
+        boolean inArcadeGame = app == App.SNAKE || app == App.G2048 || app == App.FLAPPY || app == App.PONG;
+        boolean allowed = HandyMod.config.walk && !inArcadeGame
                 && !(input != null && input.isFocused())
                 && !(codeInput != null && codeInput.isFocused());
         var o = minecraft.options;
@@ -323,6 +356,13 @@ public class PhoneScreen extends Screen {
         updateMovement();
         ticks++;
         if (app == App.SNAKE && ticks % 4 == 0) snake.step();
+        if (app == App.FLAPPY) flappy.step();
+        if (app == App.PONG) {
+            if (InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_W) || InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_UP)) pong.movePlayer(-3.5);
+            if (InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_S) || InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_DOWN)) pong.movePlayer(3.5);
+            pong.step();
+        }
+        if (app == App.SIMON) simon.step();
         if (app == App.MAP) {
             searchStep();
             if (ticks % 10 == 0) scanMap();
@@ -337,6 +377,10 @@ public class PhoneScreen extends Screen {
             if (k == GLFW.GLFW_KEY_S || k == GLFW.GLFW_KEY_DOWN) { snake.turn(0, 1); return true; }
             if (k == GLFW.GLFW_KEY_A || k == GLFW.GLFW_KEY_LEFT) { snake.turn(-1, 0); return true; }
             if (k == GLFW.GLFW_KEY_D || k == GLFW.GLFW_KEY_RIGHT) { snake.turn(1, 0); return true; }
+        }
+        if (app == App.FLAPPY && (k == GLFW.GLFW_KEY_SPACE || k == GLFW.GLFW_KEY_W || k == GLFW.GLFW_KEY_UP)) {
+            flappy.flap();
+            return true;
         }
         if (app == App.G2048) {
             int dir = k == GLFW.GLFW_KEY_A || k == GLFW.GLFW_KEY_LEFT ? 0 : k == GLFW.GLFW_KEY_D || k == GLFW.GLFW_KEY_RIGHT ? 1
@@ -365,9 +409,24 @@ public class PhoneScreen extends Screen {
                 }
         for (Button b : List.copyOf(buttons)) {
             if (event.x() >= b.x && event.x() < b.x + b.w && event.y() >= b.y && event.y() < b.y + b.h) {
-                b.action.run();
-                return true;
+                if (app == App.MINESWEEPER && event.button() == 1 && b.y < top + 188) {
+                    int col = (b.x - (left + 10)) / 20;
+                    int row = (b.y - (top + 26)) / 20;
+                    if (col >= 0 && col < Games.Minesweeper.W && row >= 0 && row < Games.Minesweeper.H) {
+                        minesweeper.toggleFlag(row * Games.Minesweeper.W + col);
+                        open(App.MINESWEEPER);
+                        return true;
+                    }
+                }
+                if (event.button() == 0) {
+                    b.action.run();
+                    return true;
+                }
             }
+        }
+        if (app == App.FLAPPY && event.button() == 0 && event.x() >= left && event.x() < left + W && event.y() >= top + 20 && event.y() < top + H - 20) {
+            flappy.flap();
+            return true;
         }
         return super.mouseClicked(event, doubleClick);
     }
@@ -409,6 +468,16 @@ public class PhoneScreen extends Screen {
             }
             case CHAT -> renderChat(g);
             case SNAKE -> renderSnake(g);
+            case FLAPPY -> renderFlappy(g);
+            case MINESWEEPER -> {
+                String st = minesweeper.over ? "Boom! Verloren" : minesweeper.won ? "Gewonnen!" : "Rechtsklick = Flagge";
+                g.centeredText(font, st, left + W / 2, top + 10, 0xFFFFFFFF);
+            }
+            case PONG -> renderPong(g);
+            case SIMON -> {
+                String st = simon.over ? "Falsch! Runde " + simon.seq.size() : simon.showing ? "Merken..." : "Nachmachen! (" + simon.seq.size() + ")";
+                g.centeredText(font, st, left + W / 2, top + 16, 0xFFFFFFFF);
+            }
             case TTT -> {
                 int w = ttt.winner();
                 String s = w == 1 ? "Du gewinnst!" : w == 2 ? "Computer gewinnt" : ttt.full() ? "Unentschieden" : "Du bist X";
@@ -436,6 +505,9 @@ public class PhoneScreen extends Screen {
             }
             default -> {}
         }
+        int[] simonBase = {0x99C62828, 0x992E7D32, 0x991565C0, 0x99F9A825};
+        int[] simonLit = {0xFFFF5252, 0xFF69F0AE, 0xFF448AFF, 0xFFFFFF00};
+        int buttonIdx = 0;
         for (Button b : buttons) {
             boolean hover = mouseX >= b.x && mouseX < b.x + b.w && mouseY >= b.y && mouseY < b.y + b.h;
             if (b.icon >= 0) {
@@ -448,9 +520,15 @@ public class PhoneScreen extends Screen {
                             g.fill(b.x + 3 + col * 3, b.y + 3 - lift + row * 3, b.x + 6 + col * 3, b.y + 6 - lift + row * 3, 0xFFFFFFFF);
                 g.centeredText(font, b.label, b.x + b.w / 2, b.y + b.h + 4, 0xFFFFFFFF);
             } else {
-                rounded(g, b.x, b.y, b.w, b.h, hover ? 0xCC6C7BE0 : 0x88000000);
+                int col = hover ? 0xCC6C7BE0 : 0x88000000;
+                if (app == App.SIMON && buttonIdx >= 1 && buttonIdx <= 4) {
+                    int pad = buttonIdx - 1;
+                    col = simon.lit == pad ? simonLit[pad] : simonBase[pad];
+                }
+                rounded(g, b.x, b.y, b.w, b.h, col);
                 g.centeredText(font, b.label, b.x + b.w / 2, b.y + (b.h - 8) / 2, 0xFFFFFFFF);
             }
+            buttonIdx++;
         }
         super.extractRenderState(g, mouseX, mouseY, delta);
     }
@@ -501,6 +579,32 @@ public class PhoneScreen extends Screen {
         g.fill(ox + snake.food[0] * s, oy + snake.food[1] * s, ox + snake.food[0] * s + s - 1, oy + snake.food[1] * s + s - 1, 0xFFE53935);
         for (int[] p : snake.body)
             g.fill(ox + p[0] * s, oy + p[1] * s, ox + p[0] * s + s - 1, oy + p[1] * s + s - 1, 0xFF66BB6A);
+    }
+
+    private void renderFlappy(GuiGraphicsExtractor g) {
+        int ox = left + 10, oy = top + 24;
+        g.text(font, "Punkte: " + flappy.score + (flappy.over ? " - Ende" : ""), left + 6, top + 6, 0xFFFFFFFF);
+        g.fill(ox, oy, ox + Games.Flappy.W, oy + Games.Flappy.H, 0xFF192638);
+        for (int[] p : flappy.pipes) {
+            int px1 = Math.max(0, p[0]), px2 = Math.min(Games.Flappy.W, p[0] + 18);
+            if (px2 > px1) {
+                g.fill(ox + px1, oy, ox + px2, oy + Math.max(0, p[1] - 24), 0xFF43A047);
+                g.fill(ox + px1, oy + Math.min(Games.Flappy.H, p[1] + 24), ox + px2, oy + Games.Flappy.H, 0xFF43A047);
+            }
+        }
+        int by = (int) flappy.birdY;
+        g.fill(ox + 24, oy + by, ox + 34, oy + by + 10, 0xFFFFCA28);
+    }
+
+    private void renderPong(GuiGraphicsExtractor g) {
+        int ox = left + 10, oy = top + 24;
+        String title = pong.over ? (pong.s1 >= 5 ? "Du gewinnst!" : "KI gewinnt!") : (pong.s1 + " : " + pong.s2);
+        g.text(font, title, left + 6, top + 6, 0xFFFFFFFF);
+        g.fill(ox, oy, ox + Games.Pong.W, oy + Games.Pong.H, 0xFF101010);
+        g.fill(ox + Games.Pong.W / 2 - 1, oy, ox + Games.Pong.W / 2 + 1, oy + Games.Pong.H, 0x33FFFFFF);
+        g.fill(ox + 8, oy + (int) pong.p1Y, ox + 12, oy + (int) pong.p1Y + Games.Pong.PAD_H, 0xFF29B6F6);
+        g.fill(ox + Games.Pong.W - 12, oy + (int) pong.p2Y, ox + Games.Pong.W - 8, oy + (int) pong.p2Y + Games.Pong.PAD_H, 0xFFEF5350);
+        g.fill(ox + (int) pong.bx, oy + (int) pong.by, ox + (int) pong.bx + 6, oy + (int) pong.by + 6, 0xFFFFFFFF);
     }
 
     /** Normal: Oberflaeche. Y-Modus: erster feste Block ab Kopfhoehe nach unten (Hoehlenkarte). */
