@@ -2,12 +2,16 @@ package de.handymod;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.file.*;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import javax.imageio.ImageIO;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -273,7 +277,14 @@ public class PhoneScreen extends Screen {
 
     private void setWallpaper() {
         if (photos.isEmpty()) return;
-        copy(photos.get(photoIndex), WALLPAPER);
+        Path selected = photos.get(photoIndex);
+        try (NativeImage img = readAnyImage(selected)) {
+            if (img == null) return;
+            img.writeToFile(WALLPAPER);
+        } catch (Exception e) {
+            System.err.println("HandyMod: Hintergrund " + e);
+            return;
+        }
         release(wallpaper);
         wallpaper = loadImage(WALLPAPER, "wallpaper");
         HandyMod.config.background = 5;
@@ -287,7 +298,8 @@ public class PhoneScreen extends Screen {
         Path file = photos.get(photoIndex);
         String to = chatTo;
         CompletableFuture.runAsync(() -> {
-            try (InputStream in = Files.newInputStream(file); NativeImage full = NativeImage.read(in)) {
+            try (NativeImage full = readAnyImage(file)) {
+                if (full == null) return;
                 int w = 320;
                 int h = Math.max(1, Math.min(640, full.getHeight() * w / full.getWidth()));
                 Path tmp = Config.DIR.resolve("senden.png");
@@ -751,9 +763,34 @@ public class PhoneScreen extends Screen {
         return super.mouseDragged(event, dx, dy);
     }
 
+    private static boolean isSupportedImage(Path p) {
+        if (!Files.isRegularFile(p)) return false;
+        String name = p.getFileName().toString().toLowerCase(Locale.ROOT);
+        return name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")
+                || name.endsWith(".bmp") || name.endsWith(".gif") || name.endsWith(".webp");
+    }
+
     private void loadPhotos() {
-        try (var s = Files.list(Config.PHOTOS)) {
-            photos = s.filter(f -> f.toString().endsWith(".png")).sorted(Comparator.reverseOrder()).toList();
+        try {
+            Files.createDirectories(Config.PHOTOS);
+            List<Path> found = new ArrayList<>();
+            try (var s = Files.list(Config.PHOTOS)) {
+                s.filter(PhoneScreen::isSupportedImage).forEach(found::add);
+            }
+            if (Files.isDirectory(Config.DIR)) {
+                try (var s = Files.list(Config.DIR)) {
+                    s.filter(p -> isSupportedImage(p) && !p.getFileName().toString().equalsIgnoreCase("senden.png"))
+                            .forEach(found::add);
+                }
+            }
+            found.sort((a, b) -> {
+                try {
+                    return Files.getLastModifiedTime(b).compareTo(Files.getLastModifiedTime(a));
+                } catch (Exception e) {
+                    return b.getFileName().toString().compareTo(a.getFileName().toString());
+                }
+            });
+            photos = found;
         } catch (Exception e) { photos = List.of(); }
         showPhoto(photoIndex);
     }
@@ -768,7 +805,16 @@ public class PhoneScreen extends Screen {
 
     private void deletePhoto() {
         if (photos.isEmpty()) return;
-        try { Files.deleteIfExists(photos.get(photoIndex)); } catch (Exception e) { return; }
+        Path target = photos.get(photoIndex);
+        try { Files.deleteIfExists(target); } catch (Exception e) { return; }
+        if (target.equals(WALLPAPER)) {
+            release(wallpaper);
+            wallpaper = null;
+            if (HandyMod.config.background == 5) {
+                HandyMod.config.background = 0;
+                HandyMod.config.save();
+            }
+        }
         loadPhotos();
     }
 
@@ -783,14 +829,33 @@ public class PhoneScreen extends Screen {
         g.blit(RenderPipelines.GUI_TEXTURED, photo.id, left + (W - w) / 2, top + 22, 0, 0, w, h, photo.w, photo.h, photo.w, photo.h);
     }
 
-    private Image loadImage(Path file, String key) {
-        if (!Files.exists(file)) return null;
+    private static NativeImage readAnyImage(Path file) {
+        if (file == null || !Files.exists(file)) return null;
         try (InputStream in = Files.newInputStream(file)) {
-            NativeImage img = NativeImage.read(in);
+            return NativeImage.read(in);
+        } catch (Exception ignored) {
+            try {
+                BufferedImage bi = ImageIO.read(file.toFile());
+                if (bi == null) return null;
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                ImageIO.write(bi, "png", baos);
+                return NativeImage.read(new ByteArrayInputStream(baos.toByteArray()));
+            } catch (Exception e) {
+                System.err.println("HandyMod: Bild konvertieren " + e);
+                return null;
+            }
+        }
+    }
+
+    private Image loadImage(Path file, String key) {
+        NativeImage img = readAnyImage(file);
+        if (img == null) return null;
+        try {
             Identifier id = Identifier.fromNamespaceAndPath("handymod", key);
             minecraft.getTextureManager().register(id, new DynamicTexture(() -> "handymod " + key, img));
             return new Image(id, img.getWidth(), img.getHeight());
         } catch (Exception e) {
+            img.close();
             System.err.println("HandyMod: Bild " + e);
             return null;
         }
