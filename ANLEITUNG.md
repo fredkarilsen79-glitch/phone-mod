@@ -1,0 +1,33 @@
+# HandyMod (Fabric, Minecraft Java 26.1.2)
+
+Stand: Server, Chat-Verbindung und Spiellogik sind getestet. Der Mod selbst wurde noch NICHT
+kompiliert oder im Spiel ausprobiert. Bei Build-Fehlern die Meldung schicken.
+
+## 1. Mod bauen
+Ohne Installation: neues GitHub-Repository anlegen, den ganzen Inhalt dieses Ordners hochladen
+(auch den versteckten Ordner `.github`), unter "Actions" auf den Lauf klicken und
+`handymod-jar` herunterladen.
+
+Am PC: Java 25 (JDK) und Gradle 9.4.0 installieren, im Ordner `gradle build`. Die JAR heißt `handymod-1.0.0.jar` und liegt in `build/libs`.
+
+## 2. Installieren
+Fabric Loader und Fabric API für 26.1.2 installieren, JAR in den Ordner `mods` legen.
+Nur du brauchst den Mod, der Minecraft-Server nicht. Manche Server verbieten Mods wie
+Höhlenkarten: vorher die Regeln lesen.
+
+## 3. Chat-Server
+`node server/server.js` (Node 18 oder neuer). Für Freunde über das Internet auf einem
+Hoster oder VPS mit HTTPS laufen lassen. Mit `CODE=geheim` kommen nur Leute mit dem Code rein.
+Im Handy unter "Optionen" die Adresse eintragen, z. B. `http://localhost:8080`, dann "Verbinden".
+Alle, die miteinander chatten wollen, brauchen dieselbe Adresse.
+
+Hinweis: Der Server prüft nicht, ob ein Minecraft-Name wirklich dir gehört. Nur mit Freunden
+nutzen (Code setzen). Der Server-Betreiber kann alle Nachrichten lesen.
+
+## Bedienung
+- Handy öffnen: P (änderbar in der Steuerung)
+- Chat: auf "An: alle" klicken, um eine Person privat anzuschreiben
+- Snake: WASD oder Pfeiltasten
+- Karte: "Y-Modus: AN" zeigt die Ebene auf deiner Höhe
+- Fotos: `config/handymod/fotos`
+- Eigener Hintergrund: PNG als `config/handymod/hintergrund.png`

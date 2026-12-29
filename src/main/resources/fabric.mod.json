@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "handymod",
+  "version": "1.0.0",
+  "name": "HandyMod",
+  "description": "Handy mit Chat, Spielen, Karte und Kamera",
+  "environment": "client",
+  "entrypoints": { "client": ["de.handymod.HandyMod"] },
+  "depends": { "fabricloader": ">=0.20.1", "minecraft": "26.1.2", "java": ">=25", "fabric-api": "*" }
+}

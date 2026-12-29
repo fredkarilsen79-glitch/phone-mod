@@ -1,0 +1,58 @@
+package de.handymod;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import java.util.concurrent.CompletableFuture;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+
+public class HandyMod implements ClientModInitializer {
+    public static Config config;
+    public static final ChatClient chat = new ChatClient();
+
+    private static int photoTicks = 0;
+    private static boolean hudBefore;
+
+    @Override
+    public void onInitializeClient() {
+        config = Config.load();
+        KeyMapping open = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.handymod.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_P, KeyMapping.Category.MISC));
+        final boolean[] started = {false};
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            if (!started[0]) { started[0] = true; reconnect(mc); }
+            while (open.consumeClick()) if (mc.screen == null && mc.player != null) mc.setScreen(new PhoneScreen());
+            tickPhoto(mc);
+        });
+    }
+
+    public static void reconnect(Minecraft mc) {
+        chat.start(config.server, mc.getUser().getName(), config.code);
+    }
+
+    /** Handy zu, HUD aus, ein paar Ticks warten, dann knipsen. */
+    public static void takePhoto(Minecraft mc) {
+        hudBefore = mc.options.hideGui;
+        mc.options.hideGui = true;
+        mc.setScreen(null);
+        photoTicks = 10;
+    }
+
+    private static void tickPhoto(Minecraft mc) {
+        if (photoTicks == 0 || --photoTicks > 0) return;
+        Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> CompletableFuture.runAsync(() -> {
+            try (image) {
+                image.writeToFile(Config.PHOTOS.resolve("foto_" + System.currentTimeMillis() + ".png"));
+            } catch (Exception e) {
+                System.err.println("HandyMod: Foto " + e);
+            }
+        }));
+        mc.options.hideGui = hudBefore;
+        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("Foto gespeichert"));
+    }
+}
