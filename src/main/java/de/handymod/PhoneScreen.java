@@ -17,8 +17,11 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
@@ -55,6 +58,16 @@ public class PhoneScreen extends Screen {
     private Image wallpaper, photo;
     private List<Path> photos = List.of();
     private final int[] mapPixels = new int[36 * 36];
+    private static final int[] MARKS = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF76FF03, 0xFFD500F9, 0xFFFFFFFF};
+    private static final String[] MARK_NAMES = {"Rot", "Gelb", "Blau", "Grün", "Lila", "Weiß"};
+    private static final int[] ZOOMS = {1, 2, 4, 8, 16};      // Bloecke pro Kartenfeld
+    private int zoom = 1;
+    private double panX, panZ;
+    private Integer mapY;                                      // null = Hoehe des Spielers
+    private String query = "";
+    private final Deque<int[]> toSearch = new ArrayDeque<>();  // Chunks, die noch dran sind
+    private final List<BlockPos> hits = new ArrayList<>();
+    private Set<Block> wanted = Set.of();
     private final Set<KeyMapping> held = new HashSet<>();
     private Games.Game2048 g2048;
     private Games.Memory memory;
@@ -138,11 +151,26 @@ public class PhoneScreen extends Screen {
             }
             case SNAKE -> button(W - 44, 4, 40, 12, "Neu", () -> { snake = new Games.Snake(); });
             case MAP -> {
-                button(20, H - 36, W - 40, 14, "Y-Modus: " + (HandyMod.config.caveMap ? "AN" : "AUS"), () -> {
+                button(4, 167, 50, 13, HandyMod.config.caveMap ? "Höhle" : "Oben", () -> {
                     HandyMod.config.caveMap = !HandyMod.config.caveMap;
+                    HandyMod.config.save();
+                    mapY = null;
+                    open(App.MAP);
+                });
+                button(56, 167, 48, 13, "Mitte", () -> { panX = 0; panZ = 0; mapY = null; scanMap(); open(App.MAP); });
+                button(106, 167, 50, 13, MARK_NAMES[Math.floorMod(HandyMod.config.markColor, MARKS.length)], () -> {
+                    HandyMod.config.markColor = Math.floorMod(HandyMod.config.markColor + 1, MARKS.length);
                     HandyMod.config.save();
                     open(App.MAP);
                 });
+                // Blocksuche und freies Y-Level nur in eigenen Welten (auf Servern waere das X-Ray)
+                if (minecraft.hasSingleplayerServer()) {
+                    input = box(4, 183, W - 40, 40, query);
+                    button(W - 34, 183, 30, 14, "Los", this::startSearch);
+                    button(4, 199, 40, 13, "Y -", () -> changeY(-4));
+                    button(46, 199, W - 92, 13, mapY == null ? "Y: auto" : "Y: " + mapY, () -> { mapY = null; open(App.MAP); });
+                    button(W - 44, 199, 40, 13, "Y +", () -> changeY(4));
+                }
                 scanMap();
             }
             case CAMERA -> {
@@ -298,7 +326,10 @@ public class PhoneScreen extends Screen {
         updateMovement();
         ticks++;
         if (app == App.SNAKE && ticks % 4 == 0) snake.step();
-        if (app == App.MAP && ticks % 10 == 0) scanMap();
+        if (app == App.MAP) {
+            searchStep();
+            if (ticks % 10 == 0) scanMap();
+        }
     }
 
     @Override
@@ -314,6 +345,10 @@ public class PhoneScreen extends Screen {
             int dir = k == GLFW.GLFW_KEY_A || k == GLFW.GLFW_KEY_LEFT ? 0 : k == GLFW.GLFW_KEY_D || k == GLFW.GLFW_KEY_RIGHT ? 1
                     : k == GLFW.GLFW_KEY_W || k == GLFW.GLFW_KEY_UP ? 2 : k == GLFW.GLFW_KEY_S || k == GLFW.GLFW_KEY_DOWN ? 3 : -1;
             if (dir >= 0) { g2048.move(dir); return true; }
+        }
+        if (app == App.MAP && input != null && input.isFocused() && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) {
+            startSearch();
+            return true;
         }
         if (app == App.NOTES && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) { addNote(); return true; }
         if (app == App.CHAT && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) { sendChat(); setFocused(null); return true; }
@@ -477,18 +512,20 @@ public class PhoneScreen extends Screen {
         var player = minecraft.player;
         if (level == null || player == null) return;
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int step = ZOOMS[zoom];
+        boolean cave = HandyMod.config.caveMap || mapY != null;
         for (int ix = 0; ix < 36; ix++) for (int iz = 0; iz < 36; iz++) {
-            int x = player.getBlockX() + (ix - 18) * 2, z = player.getBlockZ() + (iz - 18) * 2;
+            int x = centerX() + (ix - 18) * step, z = centerZ() + (iz - 18) * step;
             int color = 0xFF000000;
             if (level.hasChunk(x >> 4, z >> 4)) {
-                boolean cave = HandyMod.config.caveMap;
-                int start = cave ? player.getBlockY() + 1 : level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
+                int start = mapY != null ? mapY : cave ? player.getBlockY() + 1
+                        : level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
                 int end = Math.max(level.getMinY(), start - (cave ? 16 : 32));
                 for (int y = start; y >= end; y--) {
                     BlockState state = level.getBlockState(pos.set(x, y, z));
                     MapColor mc = state.getMapColor(level, pos);
                     if (mc == MapColor.NONE) continue;
-                    // Waende auf Kopfhoehe dunkel, tiefere Boeden immer dunkler
+                    // Waende auf Schnitthoehe dunkel, tiefere Boeden immer dunkler
                     double shade = !cave ? 1.0 : y >= start ? 0.35 : Math.max(0.3, 1.0 - (start - 2 - y) * 0.06);
                     shade = Math.min(1.0, shade);
                     int r = (int) (((mc.col >> 16) & 255) * shade);
@@ -502,17 +539,116 @@ public class PhoneScreen extends Screen {
         }
     }
 
+    private int centerX() { return minecraft.player.getBlockX() + (int) Math.floor(panX); }
+
+    private int centerZ() { return minecraft.player.getBlockZ() + (int) Math.floor(panZ); }
+
+    private void changeY(int delta) {
+        if (minecraft.level == null || minecraft.player == null) return;
+        int y = (mapY == null ? minecraft.player.getBlockY() + 1 : mapY) + delta;
+        mapY = Math.max(minecraft.level.getMinY(), Math.min(319, y));
+        open(App.MAP);
+    }
+
+    private boolean overMap(double x, double y) {
+        return x >= left + 8 && x < left + 152 && y >= top + 20 && y < top + 164;
+    }
+
+    private void startSearch() {
+        if (input == null || minecraft.player == null || !minecraft.hasSingleplayerServer()) return;
+        query = input.getValue().trim();
+        setFocused(null);
+        hits.clear();
+        toSearch.clear();
+        Set<Block> found = new HashSet<>();
+        String q = query.toLowerCase(Locale.ROOT);
+        if (!q.isEmpty())
+            for (Block b : BuiltInRegistries.BLOCK)
+                if (BuiltInRegistries.BLOCK.getKey(b).getPath().contains(q.replace(' ', '_'))
+                        || b.getName().getString().toLowerCase(Locale.ROOT).contains(q)) found.add(b);
+        found.remove(Blocks.AIR);
+        wanted = found;
+        if (wanted.isEmpty()) return;
+        // alle Chunks im Umkreis, die naechsten zuerst
+        int px = minecraft.player.getBlockX() >> 4, pz = minecraft.player.getBlockZ() >> 4;
+        List<int[]> chunks = new ArrayList<>();
+        for (int x = -32; x <= 32; x++) for (int z = -32; z <= 32; z++)
+            if (minecraft.level.hasChunk(px + x, pz + z)) chunks.add(new int[]{px + x, pz + z, x * x + z * z});
+        chunks.sort(Comparator.comparingInt(c -> c[2]));
+        toSearch.addAll(chunks);
+    }
+
+    /** Pro Tick nur ein paar Chunks, damit das Spiel nicht haengt. */
+    private void searchStep() {
+        var level = minecraft.level;
+        if (level == null || !minecraft.hasSingleplayerServer()) return;
+        for (int n = 0; n < 6 && !toSearch.isEmpty() && hits.size() < 3000; n++) {
+            int[] c = toSearch.poll();
+            if (!level.hasChunk(c[0], c[1])) continue;
+            var sections = level.getChunk(c[0], c[1]).getSections();
+            for (int i = 0; i < sections.length; i++) {
+                var sec = sections[i];
+                if (sec.hasOnlyAir() || !sec.maybeHas(st -> wanted.contains(st.getBlock()))) continue;
+                for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++)
+                    if (hits.size() < 3000 && wanted.contains(sec.getBlockState(x, y, z).getBlock()))
+                        hits.add(new BlockPos(c[0] * 16 + x, level.getMinY() + i * 16 + y, c[1] * 16 + z));
+            }
+        }
+    }
+
     private void renderMap(GuiGraphicsExtractor g) {
         var p = minecraft.player;
         if (p == null) return;
-        int ox = left + 8, oy = top + 20;
+        int ox = left + 8, oy = top + 20, step = ZOOMS[zoom];
         for (int i = 0; i < mapPixels.length; i++) {
             int x = ox + (i % 36) * 4, y = oy + (i / 36) * 4;
             g.fill(x, y, x + 4, y + 4, mapPixels[i]);
         }
-        g.fill(ox + 71, oy + 71, ox + 75, oy + 75, 0xFFFF1744);
-        g.text(font, "X " + p.getBlockX() + " Y " + p.getBlockY() + " Z " + p.getBlockZ(), left + 8, top + 6, 0xFFFFFFFF);
-        g.text(font, "Norden oben", left + 8, top + 170, 0xFFAAAAAA);
+        int mark = MARKS[Math.floorMod(HandyMod.config.markColor, MARKS.length)];
+        BlockPos nearest = null;
+        for (BlockPos h : hits) {
+            if (nearest == null || h.distSqr(p.blockPosition()) < nearest.distSqr(p.blockPosition())) nearest = h;
+            int cx = Math.floorDiv(h.getX() - centerX(), step) + 18, cz = Math.floorDiv(h.getZ() - centerZ(), step) + 18;
+            if (cx >= 0 && cx < 36 && cz >= 0 && cz < 36)
+                g.fill(ox + cx * 4, oy + cz * 4, ox + cx * 4 + 4, oy + cz * 4 + 4, mark);
+        }
+        int me = Math.floorDiv(p.getBlockX() - centerX(), step) + 18, mz = Math.floorDiv(p.getBlockZ() - centerZ(), step) + 18;
+        if (me >= 0 && me < 36 && mz >= 0 && mz < 36) {
+            g.fill(ox + me * 4 - 1, oy + mz * 4 - 1, ox + me * 4 + 5, oy + mz * 4 + 5, 0xFF000000);
+            g.fill(ox + me * 4, oy + mz * 4, ox + me * 4 + 4, oy + mz * 4 + 4, mark);
+        }
+        g.text(font, "X " + p.getBlockX() + " Y " + p.getBlockY() + " Z " + p.getBlockZ(), left + 6, top + 6, 0xFFFFFFFF);
+        g.text(font, "1:" + step, ox + 2, oy + 134, 0xFFFFFFFF);
+        if (!minecraft.hasSingleplayerServer()) {
+            g.centeredText(font, "Mausrad: Zoom", left + W / 2, top + 186, 0xFFCCCCCC);
+            g.centeredText(font, "Suche nur im Einzelspieler", left + W / 2, top + 198, 0xFFCCCCCC);
+        } else if (!wanted.isEmpty()) {
+            g.text(font, hits.size() + " Treffer" + (toSearch.isEmpty() ? "" : " ..."), ox + 2, oy + 2, mark);
+            if (nearest != null)
+                g.text(font, "Nah: " + nearest.getX() + " " + nearest.getY() + " " + nearest.getZ(), ox + 2, oy + 12, mark);
+        } else if (!query.isEmpty()) g.text(font, "Kein Block so", ox + 2, oy + 2, mark);
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        if (app == App.MAP && overMap(x, y) && scrollY != 0) {
+            zoom = Math.max(0, Math.min(ZOOMS.length - 1, zoom + (scrollY > 0 ? -1 : 1)));
+            scanMap();
+            return true;
+        }
+        return super.mouseScrolled(x, y, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (app == App.MAP && overMap(event.x(), event.y()) && minecraft.player != null) {
+            // Karte mit gedrueckter Maustaste verschieben (max. 512 Bloecke)
+            panX = Math.max(-512, Math.min(512, panX - dx / 4 * ZOOMS[zoom]));
+            panZ = Math.max(-512, Math.min(512, panZ - dy / 4 * ZOOMS[zoom]));
+            scanMap();
+            return true;
+        }
+        return super.mouseDragged(event, dx, dy);
     }
 
     private void loadPhotos() {

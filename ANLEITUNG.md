@@ -36,3 +36,5 @@ nutzen (Code setzen). Der Server-Betreiber kann alle Nachrichten lesen.
 - Foto verschicken: im Chat Empfänger wählen, dann in der Galerie "Senden". Im Chat auf "[Foto ansehen]" klicken.
 - Foto als Hintergrund: Galerie -> "Hintergrund"
 - Spiele: Snake, Tic-Tac-Toe, 2048, Memory
+- Karte: Mausrad = Zoom, Maus ziehen = verschieben, "Mitte" = zurueck zu dir
+- Karte im Einzelspieler: Blockname eingeben (z. B. diamond) und "Los"; "Y -" / "Y +" = andere Hoehe

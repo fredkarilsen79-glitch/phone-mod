@@ -9,6 +9,7 @@ public class Config {
     public String code = "";
     public int background = 0;       // 0-4 Farben, 5 = eigenes Bild
     public boolean caveMap = false;
+    public int markColor = 0;
     public boolean walk = false;    // Laufen mit offenem Handy
 
     public static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve("handymod");
