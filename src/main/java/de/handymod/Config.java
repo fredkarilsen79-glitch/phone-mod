@@ -13,6 +13,7 @@ public class Config {
     public boolean walk = false;     // Laufen mit offenem Handy
     public boolean leftHand = false; // Handy unten links (wie in der linken Hand)
     public boolean mapAction = false;// Umschauen & Abbauen während Map offen ist
+    public int scale = 0;            // 0 = 100%, 1 = 85%, 2 = 70%, 3 = 55%
 
     public static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve("handymod");
     public static final Path PHOTOS = DIR.resolve("fotos");
