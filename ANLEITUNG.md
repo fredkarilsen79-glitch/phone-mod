@@ -39,3 +39,6 @@ nutzen (Code setzen). Der Server-Betreiber kann alle Nachrichten lesen.
 - Karte: Mausrad = Zoom, Maus ziehen = verschieben, "Mitte" = zurueck zu dir
 - Karte im Einzelspieler: Blockname eingeben (z. B. diamond) und "Los"; "Y -" / "Y +" = andere Hoehe
 - Shop (nur Donut SMP): suchen oeffnet /ah, verkaufen nutzt /ah sell mit dem Item in der Hand
+- Neue Spiele: Flieger, Bloecke, Minensucher, Vier gewinnt
+- Taschenrechner: App "Rechner"
+- Eigene Bilder (PNG, JPG, BMP, GIF) in config/handymod/fotos legen (Galerie -> "Ordner")

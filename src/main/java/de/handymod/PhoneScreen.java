@@ -2,7 +2,6 @@ package de.handymod;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
-import java.io.InputStream;
 import java.nio.file.*;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -12,6 +11,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -20,6 +20,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -28,14 +29,14 @@ import net.minecraft.world.level.material.MapColor;
 import org.lwjgl.glfw.GLFW;
 
 public class PhoneScreen extends Screen {
-    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW, SHOP }
+    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW, SHOP, CALC, FLIER, BREAKOUT, MINES, FOUR }
 
     private static final int W = 160, H = 230;
     private static final int[][] COLORS = {
             {0xFF3A2D7D, 0xFF0E1030}, {0xFF12807A, 0xFF07222E}, {0xFFB0396F, 0xFF2A0F3D},
             {0xFF4A4F5C, 0xFF121317}, {0xFFE0762F, 0xFF4A1530}};
-    private static final int[] ICON_COLORS = {0xFF34C759, 0xFF8E5CF7, 0xFF2D9CDB, 0xFFFF9F0A, 0xFFE84C88, 0xFF7D8491, 0xFFD9B310, 0xFFFF6B35};
-    // Eigene 9x9-Pixelsymbole: Chat, Spiele, Karte, Kamera, Galerie, Optionen, Notizen, Shop
+    private static final int[] ICON_COLORS = {0xFF34C759, 0xFF8E5CF7, 0xFF2D9CDB, 0xFFFF9F0A, 0xFFE84C88, 0xFF7D8491, 0xFFD9B310, 0xFFFF6B35, 0xFF4B5563};
+    // Eigene 9x9-Pixelsymbole: Chat, Spiele, Karte, Kamera, Galerie, Optionen, Notizen, Shop, Rechner
     private static final String[][] ICONS = {
             {".#######.", "#########", "##.#.#.##", "#########", "#########", ".#######.", "..##.....", ".##......", "........."},
             {".........", ".#######.", "##.######", "#...##.##", "##.###.##", "#########", "###...###", "##.....##", "........."},
@@ -44,7 +45,8 @@ public class PhoneScreen extends Screen {
             {"#########", "#.......#", "#....##.#", "#....##.#", "#..#....#", "#.###..##", "######.##", "#########", "........."},
             {"....#....", ".#.###.#.", "..#####..", ".##...##.", "###...###", ".##...##.", "..#####..", ".#.###.#.", "....#...."},
             {".#######.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.##..#.", ".#.....#.", ".#######."},
-            {"...###...", "..#...#..", "#########", "#########", "##.###.##", "#########", "#########", "#########", ".#######."}};
+            {"...###...", "..#...#..", "#########", "#########", "##.###.##", "#########", "#########", "#########", ".#######."},
+            {"#########", "#.......#", "#########", ".........", "##.##.##.", "##.##.##.", ".........", "##.##.##.", "##.##.##."}};
 
     private record Button(int x, int y, int w, int h, String label, int icon, Runnable action) {}
     private record Image(Identifier id, int w, int h) {}
@@ -58,6 +60,14 @@ public class PhoneScreen extends Screen {
     private Games.TicTacToe ttt;
     private Image wallpaper, photo;
     private List<Path> photos = List.of();
+    private Games2.Flier flier;
+    private Games2.Breakout breakout;
+    private Games2.Mines mines;
+    private Games2.Four four;
+    private String sum = "", result = "";
+    private long lastTick;
+    private int lastMouseX = -1;
+    private double flierPrevY, ballPrevX, ballPrevY;
     private String sellConfirm;     // Preis, der noch bestaetigt werden muss
     private final int[] mapPixels = new int[36 * 36];
     private static final int[] MARKS = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF76FF03, 0xFFD500F9, 0xFFFFFFFF};
@@ -98,8 +108,8 @@ public class PhoneScreen extends Screen {
         if (app != App.HOME) button(45, H - 16, W - 90, 12, "Home", () -> open(App.HOME));
         switch (app) {
             case HOME -> {
-                App[] apps = {App.CHAT, App.GAMES, App.MAP, App.CAMERA, App.GALLERY, App.SETTINGS, App.NOTES, App.SHOP};
-                String[] names = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen", "Notizen", "Shop"};
+                App[] apps = {App.CHAT, App.GAMES, App.MAP, App.CAMERA, App.GALLERY, App.SETTINGS, App.NOTES, App.SHOP, App.CALC};
+                String[] names = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen", "Notizen", "Shop", "Rechner"};
                 for (int i = 0; i < apps.length; i++) {
                     App a = apps[i];
                     buttons.add(new Button(left + 15 + (i % 3) * 49, top + 64 + (i / 3) * 47, 32, 32, names[i], i, () -> open(a)));
@@ -111,10 +121,29 @@ public class PhoneScreen extends Screen {
                 button(4, 16, W - 8, 12, "An: " + (chatTo.isEmpty() ? "alle" : chatTo), this::nextRecipient);
             }
             case GAMES -> {
-                button(20, 30, W - 40, 28, "Snake", () -> { snake = new Games.Snake(); open(App.SNAKE); });
-                button(20, 66, W - 40, 28, "Tic-Tac-Toe", () -> { ttt = new Games.TicTacToe(); open(App.TTT); });
-                button(20, 102, W - 40, 28, "2048", () -> { g2048 = new Games.Game2048(); open(App.G2048); });
-                button(20, 138, W - 40, 28, "Memory", () -> { memory = new Games.Memory(); open(App.MEMORY); });
+                String[] games = {"Snake", "Flieger", "Blöcke", "Minen", "Vier gew.", "2048", "Memory", "TicTacToe"};
+                Runnable[] start = {
+                        () -> { snake = new Games.Snake(); open(App.SNAKE); },
+                        () -> { flier = new Games2.Flier(); flierPrevY = flier.y; open(App.FLIER); },
+                        () -> { breakout = new Games2.Breakout(); breakout.step(); ballPrevX = breakout.bx; ballPrevY = breakout.by; open(App.BREAKOUT); },
+                        () -> { mines = new Games2.Mines(); open(App.MINES); },
+                        () -> { four = new Games2.Four(); open(App.FOUR); },
+                        () -> { g2048 = new Games.Game2048(); open(App.G2048); },
+                        () -> { memory = new Games.Memory(); open(App.MEMORY); },
+                        () -> { ttt = new Games.TicTacToe(); open(App.TTT); }};
+                for (int i = 0; i < games.length; i++)
+                    button(5 + (i % 2) * 77, 22 + (i / 2) * 46, 73, 40, games[i], start[i]);
+            }
+            case FLIER -> button(W - 34, 4, 30, 12, "Neu", () -> { flier = new Games2.Flier(); flierPrevY = flier.y; });
+            case BREAKOUT -> button(W - 34, 4, 30, 12, "Neu", () -> { breakout = new Games2.Breakout(); });
+            case MINES -> button(W - 34, 4, 30, 12, "Neu", () -> { mines = new Games2.Mines(); });
+            case FOUR -> button(W - 34, 4, 30, 12, "Neu", () -> { four = new Games2.Four(); });
+            case CALC -> {
+                String[] keys = {"C", "(", ")", "/", "7", "8", "9", "*", "4", "5", "6", "-", "1", "2", "3", "+", "0", ",", "<", "="};
+                for (int i = 0; i < keys.length; i++) {
+                    String k = keys[i];
+                    button(5 + (i % 4) * 38, 60 + (i / 4) * 30, 35, 27, k, () -> calcKey(k));
+                }
             }
             case G2048 -> button(30, 180, W - 60, 16, "Neues Spiel", () -> g2048 = new Games.Game2048());
             case MEMORY -> {
@@ -200,6 +229,7 @@ public class PhoneScreen extends Screen {
                 button(48, H - 36, W - 96, 14, "Löschen", this::deletePhoto);
                 button(4, H - 54, 74, 14, "Senden", this::sendPhoto);
                 button(82, H - 54, 74, 14, "Hintergrund", this::setWallpaper);
+                button(W - 46, 3, 42, 12, "Ordner", () -> Util.getPlatform().openPath(Config.PHOTOS));
             }
             case SETTINGS -> {
                 button(12, 8, W - 24, 16, "Laufen am Handy: " + (HandyMod.config.walk ? "AN" : "AUS"), () -> {
@@ -260,7 +290,12 @@ public class PhoneScreen extends Screen {
 
     private void setWallpaper() {
         if (photos.isEmpty()) return;
-        copy(photos.get(photoIndex), WALLPAPER);
+        try (NativeImage img = Pictures.load(photos.get(photoIndex))) {
+            img.writeToFile(WALLPAPER);
+        } catch (Exception e) {
+            System.err.println("HandyMod: Hintergrund " + e);
+            return;
+        }
         release(wallpaper);
         wallpaper = loadImage(WALLPAPER, "wallpaper");
         HandyMod.config.background = 5;
@@ -274,7 +309,7 @@ public class PhoneScreen extends Screen {
         Path file = photos.get(photoIndex);
         String to = chatTo;
         CompletableFuture.runAsync(() -> {
-            try (InputStream in = Files.newInputStream(file); NativeImage full = NativeImage.read(in)) {
+            try (NativeImage full = Pictures.load(file)) {
                 int w = 320;
                 int h = Math.max(1, Math.min(640, full.getHeight() * w / full.getWidth()));
                 Path tmp = Config.DIR.resolve("senden.png");
@@ -332,6 +367,129 @@ public class PhoneScreen extends Screen {
         codeInput.setValue(typed);
     }
 
+    private boolean gameClick(double x, double y, int mouseButton) {
+        if (x < 0 || x >= W || y < 20 || y >= 204) return false;
+        if (app == App.FLIER) { flier.flap(); return true; }
+        if (app == App.BREAKOUT) { breakout.launch(); return true; }
+        if (app == App.MINES && x >= 8 && x < 152 && y >= 34 && y < 178) {
+            int i = (int) ((y - 34) / 16) * 9 + (int) ((x - 8) / 16);
+            if (mouseButton == 1) mines.toggleFlag(i); else mines.reveal(i);
+            return true;
+        }
+        if (app == App.FOUR && x >= 6 && x < 153 && y >= 40 && y < 166) {
+            four.play((int) ((x - 6) / 21));
+            return true;
+        }
+        return false;
+    }
+
+    private void calcKey(String k) {
+        if (k.equals("C")) { sum = ""; result = ""; }
+        else if (k.equals("<")) { if (!sum.isEmpty()) sum = sum.substring(0, sum.length() - 1); }
+        else if (k.equals("=")) { if (!sum.isEmpty()) result = Calc.eval(sum); }
+        else if (sum.length() < 40) {
+            // nach "=" mit dem Ergebnis weiterrechnen oder neu anfangen
+            if (!result.isEmpty()) sum = "+-*/".contains(k) && !result.equals("Fehler") ? result : "";
+            result = "";
+            sum += k;
+        }
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        if (app == App.CALC) {
+            String c = event.codepointAsString();
+            if (c.equals(".")) c = ",";
+            if ("0123456789+-*/(),=".contains(c)) calcKey(c);
+            return true;
+        }
+        return super.charTyped(event);
+    }
+
+    private void saveBest() {
+        Config c = HandyMod.config;
+        boolean changed = false;
+        if (snake != null && snake.over && snake.score > c.snakeBest) { c.snakeBest = snake.score; changed = true; }
+        if (flier != null && flier.over && flier.score > c.flierBest) { c.flierBest = flier.score; changed = true; }
+        if (breakout != null && !breakout.running && breakout.score > c.breakoutBest) { c.breakoutBest = breakout.score; changed = true; }
+        if (g2048 != null && g2048.over() && g2048.score > c.best2048) { c.best2048 = g2048.score; changed = true; }
+        if (changed) c.save();
+    }
+
+    private void renderGames(GuiGraphicsExtractor g, int mouseX) {
+        // zwischen zwei Ticks weich weiterzeichnen
+        double t = Math.min(1.0, (System.nanoTime() - lastTick) / 50_000_000.0);
+        int ox = left + 4, oy = top + 22;
+        switch (app) {
+            case FLIER -> {
+                g.text(font, flier.score + "  Best: " + HandyMod.config.flierBest, left + 5, top + 6, 0xFFFFFFFF);
+                g.fillGradient(ox, oy, ox + 152, oy + 180, 0xFF5EC8F2, 0xFFCDEFFC);
+                for (int i = 0; i < 2; i++) {
+                    int x = (int) Math.round(flier.x[i] - (flier.started && !flier.over ? 2.5 * t : 0));
+                    int x1 = Math.max(0, x), x2 = Math.min(152, x + Games2.Flier.PIPE);
+                    if (x2 <= x1) continue;
+                    int gapTop = flier.gap[i], gapEnd = gapTop + Games2.Flier.GAP;
+                    g.fill(ox + x1, oy, ox + x2, oy + gapTop, 0xFF2E9E4F);
+                    g.fill(ox + x1, oy + gapTop - 6, ox + x2, oy + gapTop, 0xFF1F7A3A);
+                    g.fill(ox + x1, oy + gapEnd, ox + x2, oy + 180, 0xFF2E9E4F);
+                    g.fill(ox + x1, oy + gapEnd, ox + x2, oy + gapEnd + 6, 0xFF1F7A3A);
+                }
+                int y = oy + (int) Math.round(flierPrevY + (flier.y - flierPrevY) * t);
+                rounded(g, ox + 30, y, 10, 8, 0xFFFF7A00);          // kleiner Papierflieger-Ballon
+                g.fill(ox + 26, y + 2, ox + 30, y + 6, 0xFFFFFFFF);
+                g.fill(ox + 36, y + 2, ox + 38, y + 4, 0xFF000000);
+                if (!flier.started) g.centeredText(font, "Klick / Leertaste", left + 80, top + 100, 0xFF102030);
+                if (flier.over) g.centeredText(font, "Abgestürzt!", left + 80, top + 100, 0xFFB00020);
+            }
+            case BREAKOUT -> {
+                if (mouseX >= left && mouseX < left + W && mouseX != lastMouseX) breakout.move(mouseX - ox);
+                lastMouseX = mouseX;
+                g.text(font, breakout.score + "  Leben: " + breakout.lives, left + 5, top + 6, 0xFFFFFFFF);
+                g.fill(ox, oy, ox + 152, oy + 180, 0xFF0B0D1A);
+                int[] rows = {0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047, 0xFF1E88E5};
+                for (int i = 0; i < 40; i++)
+                    if (breakout.brick[i]) {
+                        int x = ox + (i % 8) * 19, y = oy + 16 + (i / 8) * 10;
+                        g.fill(x + 1, y + 1, x + 18, y + 9, rows[i / 8]);
+                        g.fill(x + 1, y + 1, x + 18, y + 3, 0x55FFFFFF);
+                    }
+                int px = ox + (int) breakout.pad;
+                rounded(g, px, oy + 170, Games2.Breakout.PAD, 8, 0xFFB0BEC5);
+                int bx = ox + (int) Math.round(ballPrevX + (breakout.bx - ballPrevX) * t);
+                int by = oy + (int) Math.round(ballPrevY + (breakout.by - ballPrevY) * t);
+                if (by < oy + 176) g.fill(bx, by, bx + 4, by + 4, 0xFFFFFFFF);
+                if (breakout.lives <= 0) g.centeredText(font, "Game Over", left + 80, top + 130, 0xFFFF5252);
+                else if (!breakout.running) g.centeredText(font, "Klick zum Start", left + 80, top + 130, 0xFFCCCCCC);
+            }
+            case MINES -> {
+                g.text(font, mines.won ? "Gewonnen!" : mines.over ? "Boom!" : "10 Minen", left + 5, top + 6, 0xFFFFFFFF);
+                int[] numbers = {0, 0xFF1565C0, 0xFF2E7D32, 0xFFC62828, 0xFF4527A0, 0xFF6D4C41, 0xFF00838F, 0xFF000000, 0xFF555555};
+                for (int i = 0; i < 81; i++) {
+                    int x = left + 8 + (i % 9) * 16, y = top + 34 + (i / 9) * 16;
+                    boolean boom = mines.over && mines.mine[i];
+                    g.fill(x, y, x + 15, y + 15, mines.open[i] || boom ? 0xFFD7DCE2 : 0xFF6C7A96);
+                    if (!mines.open[i] && !boom) g.fill(x, y, x + 15, y + 2, 0x66FFFFFF);
+                    if (boom) g.fill(x + 4, y + 4, x + 11, y + 11, 0xFF111111);
+                    else if (mines.flag[i]) { g.fill(x + 4, y + 3, x + 12, y + 8, 0xFFE53935); g.fill(x + 4, y + 3, x + 6, y + 13, 0xFF222222); }
+                    else if (mines.open[i] && mines.around(i) > 0)
+                        g.text(font, String.valueOf(mines.around(i)), x + 5, y + 4, numbers[mines.around(i)]);
+                }
+                g.centeredText(font, "Rechtsklick = Flagge", left + 80, top + 188, 0xFFCCCCCC);
+            }
+            case FOUR -> {
+                g.text(font, four.winner == 1 ? "Du gewinnst!" : four.winner == 2 ? "Computer gewinnt" : four.full() ? "Unentschieden" : "Du bist Rot",
+                        left + 5, top + 6, 0xFFFFFFFF);
+                rounded(g, left + 4, top + 38, 151, 130, 0xFF1E4FB8);
+                for (int i = 0; i < 42; i++) {
+                    int x = left + 6 + (i % 7) * 21, y = top + 40 + (i / 7) * 21;
+                    rounded(g, x + 2, y + 2, 17, 17, four.f[i] == 1 ? 0xFFE53935 : four.f[i] == 2 ? 0xFFFDD835 : 0xFF0B1530);
+                }
+                g.centeredText(font, "Klick auf eine Spalte", left + 80, top + 180, 0xFFCCCCCC);
+            }
+            default -> {}
+        }
+    }
+
     private void sendChat() {
         if (input == null) return;
         HandyMod.chat.send(chatTo, input.getValue());
@@ -351,7 +509,7 @@ public class PhoneScreen extends Screen {
 
     /** Gibt die Bewegungstasten an das Spiel weiter, ausser bei Snake oder beim Tippen. */
     private void updateMovement() {
-        boolean allowed = HandyMod.config.walk && app != App.SNAKE && app != App.G2048
+        boolean allowed = HandyMod.config.walk && app != App.SNAKE && app != App.G2048 && app != App.FLIER && app != App.BREAKOUT
                 && !(input != null && input.isFocused())
                 && !(codeInput != null && codeInput.isFocused());
         var o = minecraft.options;
@@ -374,7 +532,18 @@ public class PhoneScreen extends Screen {
     public void tick() {
         updateMovement();
         ticks++;
+        lastTick = System.nanoTime();
         if (app == App.SNAKE && ticks % 4 == 0) snake.step();
+        if (app == App.FLIER) { flierPrevY = flier.y; flier.step(); }
+        if (app == App.BREAKOUT) {
+            var w = minecraft.getWindow();
+            if (InputConstants.isKeyDown(w, GLFW.GLFW_KEY_A) || InputConstants.isKeyDown(w, GLFW.GLFW_KEY_LEFT)) breakout.move(breakout.pad + Games2.Breakout.PAD / 2.0 - 6);
+            if (InputConstants.isKeyDown(w, GLFW.GLFW_KEY_D) || InputConstants.isKeyDown(w, GLFW.GLFW_KEY_RIGHT)) breakout.move(breakout.pad + Games2.Breakout.PAD / 2.0 + 6);
+            ballPrevX = breakout.bx;
+            ballPrevY = breakout.by;
+            breakout.step();
+        }
+        saveBest();
         if (app == App.MAP) {
             searchStep();
             if (ticks % 10 == 0) scanMap();
@@ -395,6 +564,10 @@ public class PhoneScreen extends Screen {
                     : k == GLFW.GLFW_KEY_W || k == GLFW.GLFW_KEY_UP ? 2 : k == GLFW.GLFW_KEY_S || k == GLFW.GLFW_KEY_DOWN ? 3 : -1;
             if (dir >= 0) { g2048.move(dir); return true; }
         }
+        if (app == App.FLIER && k == GLFW.GLFW_KEY_SPACE) { flier.flap(); return true; }
+        if (app == App.BREAKOUT && k == GLFW.GLFW_KEY_SPACE) { breakout.launch(); return true; }
+        if (app == App.CALC && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) { calcKey("="); return true; }
+        if (app == App.CALC && k == GLFW.GLFW_KEY_BACKSPACE) { calcKey("<"); return true; }
         if (app == App.MAP && input != null && input.isFocused() && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) {
             startSearch();
             return true;
@@ -419,6 +592,7 @@ public class PhoneScreen extends Screen {
                     viewPhoto(l[1]);
                     return true;
                 }
+        if (gameClick(event.x() - left, event.y() - top, event.button())) return true;
         for (Button b : List.copyOf(buttons)) {
             if (event.x() >= b.x && event.x() < b.x + b.w && event.y() >= b.y && event.y() < b.y + b.h) {
                 b.action.run();
@@ -472,6 +646,12 @@ public class PhoneScreen extends Screen {
             }
             case MAP -> renderMap(g);
             case VIEW -> renderPhoto(g);
+            case FLIER, BREAKOUT, MINES, FOUR -> renderGames(g, mouseX);
+            case CALC -> {
+                rounded(g, left + 5, top + 8, W - 10, 46, 0xCC000000);
+                g.text(font, font.plainSubstrByWidth(sum, W - 20, true), left + 10, top + 16, 0xFFCCCCCC);
+                g.text(font, result.isEmpty() ? "" : "= " + result, left + 10, top + 36, 0xFFFFFFFF);
+            }
             case SHOP -> {
                 g.centeredText(font, "Shop", left + W / 2, top + 5, 0xFFFFFFFF);
                 if (!onDonut()) g.centeredText(font, "Nur auf Donut SMP", left + W / 2, top + 100, 0xFFFFFFFF);
@@ -562,14 +742,23 @@ public class PhoneScreen extends Screen {
 
     private void renderSnake(GuiGraphicsExtractor g) {
         int s = 10, ox = left + (W - Games.Snake.W * s) / 2, oy = top + 22;
-        g.text(font, "Punkte: " + snake.score + (snake.over ? " - Ende" : ""), left + 6, top + 6, 0xFFFFFFFF);
-        g.fill(ox, oy, ox + Games.Snake.W * s, oy + Games.Snake.H * s, 0xFF101010);
-        g.fill(ox + snake.food[0] * s, oy + snake.food[1] * s, ox + snake.food[0] * s + s - 1, oy + snake.food[1] * s + s - 1, 0xFFE53935);
-        for (int[] p : snake.body)
-            g.fill(ox + p[0] * s, oy + p[1] * s, ox + p[0] * s + s - 1, oy + p[1] * s + s - 1, 0xFF66BB6A);
+        g.text(font, snake.score + "  Best: " + HandyMod.config.snakeBest + (snake.over ? " - Ende" : ""), left + 6, top + 6, 0xFFFFFFFF);
+        for (int x = 0; x < Games.Snake.W; x++)
+            for (int y = 0; y < Games.Snake.H; y++)
+                g.fill(ox + x * s, oy + y * s, ox + x * s + s, oy + y * s + s, (x + y) % 2 == 0 ? 0xFF14291A : 0xFF183020);
+        rounded(g, ox + snake.food[0] * s + 1, oy + snake.food[1] * s + 1, 8, 8, 0xFFE53935);
+        boolean head = true;
+        for (int[] p : snake.body) {
+            int x = ox + p[0] * s, y = oy + p[1] * s;
+            rounded(g, x, y, 10, 10, head ? 0xFF9CCC65 : 0xFF66BB6A);
+            if (head) {
+                g.fill(x + 2, y + 3, x + 4, y + 5, 0xFF000000);
+                g.fill(x + 6, y + 3, x + 8, y + 5, 0xFF000000);
+                head = false;
+            }
+        }
     }
 
-    /** Normal: Oberflaeche. Y-Modus: erster feste Block ab Kopfhoehe nach unten (Hoehlenkarte). */
     private void scanMap() {
         var level = minecraft.level;
         var player = minecraft.player;
@@ -716,7 +905,7 @@ public class PhoneScreen extends Screen {
 
     private void loadPhotos() {
         try (var s = Files.list(Config.PHOTOS)) {
-            photos = s.filter(f -> f.toString().endsWith(".png")).sorted(Comparator.reverseOrder()).toList();
+            photos = s.filter(f -> Files.isRegularFile(f) && Pictures.isPicture(f)).sorted(Comparator.reverseOrder()).toList();
         } catch (Exception e) { photos = List.of(); }
         showPhoto(photoIndex);
     }
@@ -748,8 +937,8 @@ public class PhoneScreen extends Screen {
 
     private Image loadImage(Path file, String key) {
         if (!Files.exists(file)) return null;
-        try (InputStream in = Files.newInputStream(file)) {
-            NativeImage img = NativeImage.read(in);
+        try {
+            NativeImage img = Pictures.load(file);
             Identifier id = Identifier.fromNamespaceAndPath("handymod", key);
             minecraft.getTextureManager().register(id, new DynamicTexture(() -> "handymod " + key, img));
             return new Image(id, img.getWidth(), img.getHeight());

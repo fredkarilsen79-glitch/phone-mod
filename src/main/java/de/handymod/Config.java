@@ -10,6 +10,7 @@ public class Config {
     public int background = 0;       // 0-4 Farben, 5 = eigenes Bild
     public boolean caveMap = false;
     public int markColor = 0;
+    public int snakeBest, flierBest, breakoutBest, best2048;
     public boolean walk = false;    // Laufen mit offenem Handy
 
     public static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve("handymod");
