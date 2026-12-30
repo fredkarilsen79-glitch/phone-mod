@@ -46,3 +46,5 @@ nutzen (Code setzen). Der Server-Betreiber kann alle Nachrichten lesen.
 - Teleport (nur Einzelspieler, anfangs aus): Optionen -> "Wegpunkt-TP: AN", dann "TP" beim Wegpunkt
 - Position: Optionen -> "Position" (Links, Mitte, Rechts)
 - Handy im Inventar: Optionen -> "Im Inventar: AN"; am Rand halten zum Verschieben, innen klicken zum Oeffnen
+- Groesse: Optionen -> "Größe"; im Inventar mit dem Mausrad ueber dem Handy
+- Seed (nur eigene Welt): Notizen -> "Seed als Notiz" (wird auch kopiert)

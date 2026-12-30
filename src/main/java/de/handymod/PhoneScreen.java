@@ -8,6 +8,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -53,8 +55,9 @@ public class PhoneScreen extends Screen {
             {"#########", "#.......#", "#########", ".........", "##.##.##.", "##.##.##.", ".........", "##.##.##.", "##.##.##."}};
 
     private record Button(int x, int y, int w, int h, String label, int icon, Runnable action) {}
-    private record Image(Identifier id, int w, int h) {}
+    record Image(Identifier id, int w, int h) {}
 
+    private float scale = 1f;
     private final List<Button> buttons = new ArrayList<>();
     private App app = App.HOME;
     private int left, top, ticks, photoIndex;
@@ -78,7 +81,8 @@ public class PhoneScreen extends Screen {
     private static final List<Product> PRODUCTS = List.of(
             new Product("Elytra", "elytra", Items.ELYTRA), new Product("Totem", "totem", Items.TOTEM_OF_UNDYING),
             new Product("Netherit", "netherite", Items.NETHERITE_INGOT), new Product("Goldapfel", "golden apple", Items.GOLDEN_APPLE),
-            new Product("Shulker", "shulker", Items.SHULKER_BOX), new Product("Spawner", "spawner", Items.SPAWNER),
+            new Product("Shulker", "shulker", Items.SHULKER_BOX),
+            
             new Product("Diamant", "diamond", Items.DIAMOND), new Product("Enderperle", "ender pearl", Items.ENDER_PEARL));     // Preis, der noch bestaetigt werden muss
     private final int[] mapPixels = new int[36 * 36];
     private static final int[] MARKS = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF76FF03, 0xFFD500F9, 0xFFFFFFFF};
@@ -104,13 +108,16 @@ public class PhoneScreen extends Screen {
 
     @Override
     protected void init() {
+        scale = Math.max(0.3f, Math.min(HandyMod.config.phoneScale / 100f,
+                Math.min(width / (W + 26f), height / (H + 26f))));
+        int vw = (int) (width / scale), vh = (int) (height / scale);
         left = switch (HandyMod.config.phonePos) {
             case 0 -> 12;
-            case 2 -> width - W - 14;
-            default -> (width - W) / 2;
+            case 2 -> vw - W - 14;
+            default -> (vw - W) / 2;
         };
-        top = (height - H) / 2 + 4;
-        if (wallpaper == null) wallpaper = loadImage(WALLPAPER, "wallpaper");
+        top = (vh - H) / 2 + 4;
+        if (wallpaper == null) wallpaper = loadImage(minecraft, WALLPAPER, "wallpaper");
         open(app);
     }
 
@@ -172,6 +179,7 @@ public class PhoneScreen extends Screen {
             }
             case NOTES -> {
                 loadNotes();
+                if (minecraft.hasSingleplayerServer()) button(20, 201, W - 40, 11, "Seed als Notiz", this::saveSeed);
                 input = box(4, 18, W - 40, 26, "");
                 button(W - 34, 18, 30, 14, "+", this::addNote);
                 for (int i = 0; i < notes.size() && i < 10; i++) {
@@ -206,7 +214,7 @@ public class PhoneScreen extends Screen {
             }
             case VIEW -> {
                 release(photo);
-                photo = loadImage(viewFile, "photo");
+                photo = loadImage(minecraft, viewFile, "photo");
                 button(30, H - 36, W - 60, 14, "In Galerie speichern", () -> {
                     copy(viewFile, Config.PHOTOS.resolve("foto_" + System.currentTimeMillis() + ".png"));
                     open(App.GALLERY);
@@ -289,6 +297,12 @@ public class PhoneScreen extends Screen {
                     HandyMod.config.save();
                     HandyMod.reconnect(minecraft);
                 });
+                button(12, 178, W - 24, 14, "Größe: " + HandyMod.config.phoneScale + "%", () -> {
+                    int now = HandyMod.config.phoneScale;
+                    HandyMod.config.phoneScale = now >= 130 ? 60 : now + 10;
+                    HandyMod.config.save();
+                    rebuildWidgets();
+                });
                 if (minecraft.hasSingleplayerServer())
                     button(12, 160, W - 24, 14, "Wegpunkt-TP: " + (HandyMod.config.waypointTp ? "AN" : "AUS"), () -> {
                         HandyMod.config.waypointTp = !HandyMod.config.waypointTp;
@@ -319,6 +333,20 @@ public class PhoneScreen extends Screen {
         try { Files.write(NOTES, notes); } catch (Exception e) { System.err.println("HandyMod: Notizen " + e); }
     }
 
+    private void saveSeed() {
+        var server = minecraft.getSingleplayerServer();
+        if (server == null) return;
+        String seed = String.valueOf(server.overworld().getSeed());
+        minecraft.keyboardHandler.setClipboard(seed);
+        loadNotes();
+        String note = "Seed " + seed;
+        if (!notes.contains(note)) {
+            notes.add(0, note);
+            saveNotes();
+        }
+        open(App.NOTES);
+    }
+
     private void addNote() {
         if (input == null || input.getValue().isBlank()) return;
         if (notes.size() >= 10) return;
@@ -341,7 +369,7 @@ public class PhoneScreen extends Screen {
             return;
         }
         release(wallpaper);
-        wallpaper = loadImage(WALLPAPER, "wallpaper");
+        wallpaper = loadImage(minecraft, WALLPAPER, "wallpaper");
         HandyMod.config.background = 5;
         HandyMod.config.save();
         open(App.HOME);
@@ -682,7 +710,8 @@ public class PhoneScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+    public boolean mouseClicked(MouseButtonEvent raw, boolean doubleClick) {
+        MouseButtonEvent event = scaled(raw);
         // Klick neben ein Textfeld beendet das Tippen
         if ((input == null || !input.isMouseOver(event.x(), event.y()))
                 && (codeInput == null || !codeInput.isMouseOver(event.x(), event.y()))) setFocused(null);
@@ -702,11 +731,9 @@ public class PhoneScreen extends Screen {
         return super.mouseClicked(event, doubleClick);
     }
 
-    @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {}
+    static final String[] APP_NAMES = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen", "Notizen", "Shop", "Rechner"};
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+    private static void drawShell(GuiGraphicsExtractor g, Font font, int left, int top, Image wallpaper) {
         rounded(g, left - 7, top - 15, W + 14, H + 22, 0xFF8A8F9C);   // Metallrahmen
         rounded(g, left - 5, top - 13, W + 10, H + 18, 0xFF07070A);
         g.fill(left + W + 7, top + 30, left + W + 9, top + 58, 0xFF8A8F9C);
@@ -727,16 +754,47 @@ public class PhoneScreen extends Screen {
         g.fill(left + W - 18, top - 9, left + W - 4, top - 3, 0xFFFFFFFF);
         g.fill(left + W - 4, top - 7, left + W - 2, top - 5, 0xFFFFFFFF);
         g.fill(left + W - 17, top - 8, left + W - 8, top - 4, 0xFF34C759);
+    }
 
+    private static void drawHeader(GuiGraphicsExtractor g, Font font, int left, int top, String name) {
+        g.pose().pushMatrix();
+        g.pose().translate(left + W / 2f, top + 16);
+        g.pose().scale(3f, 3f);
+        g.centeredText(font, LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")), 0, 0, 0xFFFFFFFF);
+        g.pose().popMatrix();
+        g.centeredText(font, "Hallo " + name, left + W / 2, top + 46, 0xCCFFFFFF);
+    }
+
+    private static void drawAppIcon(GuiGraphicsExtractor g, Font font, int x, int y, int icon, String label, int lift) {
+        rounded(g, x, y - lift, 32, 32, ICON_COLORS[icon]);
+        g.fill(x + 3, y + 1 - lift, x + 29, y + 3 - lift, 0x55FFFFFF);
+        for (int row = 0; row < 9; row++)
+            for (int col = 0; col < 9; col++)
+                if (ICONS[icon][row].charAt(col) == '#')
+                    g.fill(x + 3 + col * 3, y + 3 - lift + row * 3, x + 6 + col * 3, y + 6 - lift + row * 3, 0xFFFFFFFF);
+        g.centeredText(font, label, x + 16, y + 36, 0xFFFFFFFF);
+    }
+
+    /** Startbildschirm ab (0,0), z. B. fuer das Handy im Inventar. */
+    static void drawPreview(GuiGraphicsExtractor g, Font font, Image wallpaper, String name) {
+        drawShell(g, font, 0, 0, wallpaper);
+        drawHeader(g, font, 0, 0, name);
+        for (int i = 0; i < APP_NAMES.length; i++)
+            drawAppIcon(g, font, 15 + (i % 3) * 49, 64 + (i / 3) * 47, i, APP_NAMES[i], 0);
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {}
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        mouseX = (int) (mouseX / scale);
+        mouseY = (int) (mouseY / scale);
+        g.pose().pushMatrix();
+        g.pose().scale(scale, scale);
+        drawShell(g, font, left, top, wallpaper);
         switch (app) {
-            case HOME -> {
-                g.pose().pushMatrix();
-                g.pose().translate(left + W / 2f, top + 16);
-                g.pose().scale(3f, 3f);
-                g.centeredText(font, time, 0, 0, 0xFFFFFFFF);
-                g.pose().popMatrix();
-                g.centeredText(font, "Hallo " + minecraft.getUser().getName(), left + W / 2, top + 46, 0xCCFFFFFF);
-            }
+            case HOME -> drawHeader(g, font, left, top, minecraft.getUser().getName());
             case CHAT -> renderChat(g);
             case SNAKE -> renderSnake(g);
             case TTT -> {
@@ -786,7 +844,12 @@ public class PhoneScreen extends Screen {
                 g.centeredText(font, "Notizen", left + W / 2, top + 5, 0xFFFFFFFF);
                 for (int i = 0; i < notes.size() && i < 10; i++) {
                     g.fill(left + 4, top + 40 + i * 16, left + W - 20, top + 53 + i * 16, 0x88000000);
-                    g.text(font, font.plainSubstrByWidth(notes.get(i), W - 30), left + 7, top + 43 + i * 16, 0xFFFFFFFF);
+                    float fit = Math.min(1f, (W - 30f) / Math.max(1, font.width(notes.get(i))));
+                    g.pose().pushMatrix();
+                    g.pose().translate(left + 7, top + 43 + i * 16);
+                    g.pose().scale(fit, fit);
+                    g.text(font, notes.get(i), 0, 0, 0xFFFFFFFF);
+                    g.pose().popMatrix();
                 }
             }
             case GALLERY -> renderPhoto(g);
@@ -800,14 +863,7 @@ public class PhoneScreen extends Screen {
         for (Button b : buttons) {
             boolean hover = mouseX >= b.x && mouseX < b.x + b.w && mouseY >= b.y && mouseY < b.y + b.h;
             if (b.icon >= 0) {
-                int lift = hover ? 2 : 0;
-                rounded(g, b.x, b.y - lift, b.w, b.h, ICON_COLORS[b.icon]);
-                g.fill(b.x + 3, b.y + 1 - lift, b.x + b.w - 3, b.y + 3 - lift, 0x55FFFFFF);
-                for (int row = 0; row < 9; row++)
-                    for (int col = 0; col < 9; col++)
-                        if (ICONS[b.icon][row].charAt(col) == '#')
-                            g.fill(b.x + 3 + col * 3, b.y + 3 - lift + row * 3, b.x + 6 + col * 3, b.y + 6 - lift + row * 3, 0xFFFFFFFF);
-                g.centeredText(font, b.label, b.x + b.w / 2, b.y + b.h + 4, 0xFFFFFFFF);
+                drawAppIcon(g, font, b.x, b.y, b.icon, b.label, hover ? 2 : 0);
             } else {
                 rounded(g, b.x, b.y, b.w, b.h, hover ? 0xCC6C7BE0 : 0x88000000);
                 g.centeredText(font, b.label, b.x + b.w / 2, b.y + (b.h - 8) / 2, 0xFFFFFFFF);
@@ -821,6 +877,7 @@ public class PhoneScreen extends Screen {
             if (!held.isEmpty()) icon(g, held, left + 5, top + 114, 1f);
         }
         super.extractRenderState(g, mouseX, mouseY, delta);
+        g.pose().popMatrix();
     }
 
     private static void icon(GuiGraphicsExtractor g, ItemStack stack, float x, float y, float scale) {
@@ -1020,8 +1077,19 @@ public class PhoneScreen extends Screen {
         } else if (!query.isEmpty()) g.text(font, "Kein Block so", ox + 2, oy + 2, mark);
     }
 
+    private MouseButtonEvent scaled(MouseButtonEvent e) {
+        return new MouseButtonEvent(e.x() / scale, e.y() / scale, e.buttonInfo());
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        return super.mouseReleased(scaled(event));
+    }
+
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        x /= scale;
+        y /= scale;
         if (app == App.MAP && overMap(x, y) && scrollY != 0) {
             zoom = Math.max(0, Math.min(ZOOMS.length - 1, zoom + (scrollY > 0 ? -1 : 1)));
             scanMap();
@@ -1031,7 +1099,10 @@ public class PhoneScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+    public boolean mouseDragged(MouseButtonEvent raw, double dx, double dy) {
+        MouseButtonEvent event = scaled(raw);
+        dx /= scale;
+        dy /= scale;
         if (app == App.MAP && overMap(event.x(), event.y()) && minecraft.player != null) {
             // Karte mit gedrueckter Maustaste verschieben (max. 512 Bloecke)
             panX = Math.max(-512, Math.min(512, panX - dx / 4 * ZOOMS[zoom]));
@@ -1054,7 +1125,7 @@ public class PhoneScreen extends Screen {
         photo = null;
         if (photos.isEmpty()) return;
         photoIndex = Math.floorMod(i, photos.size());
-        photo = loadImage(photos.get(photoIndex), "photo");
+        photo = loadImage(minecraft, photos.get(photoIndex), "photo");
     }
 
     private void deletePhoto() {
@@ -1074,7 +1145,7 @@ public class PhoneScreen extends Screen {
         g.blit(RenderPipelines.GUI_TEXTURED, photo.id, left + (W - w) / 2, top + 22, 0, 0, w, h, photo.w, photo.h, photo.w, photo.h);
     }
 
-    private Image loadImage(Path file, String key) {
+    static Image loadImage(Minecraft minecraft, Path file, String key) {
         if (!Files.exists(file)) return null;
         try {
             NativeImage img = Pictures.load(file);

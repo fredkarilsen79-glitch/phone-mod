@@ -1,45 +1,53 @@
 package de.handymod;
 
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 
-/** Kleines Handy im Inventar: am Rand ziehen zum Verschieben, innen klicken zum Oeffnen. */
+/** Das Handy im Inventar: am Rand halten zum Verschieben, Mausrad aendert die Groesse. */
 public final class InventoryPhone {
     private InventoryPhone() {}
 
-    private static final int W = 62, H = 100, EDGE = 8;
+    // Handy samt Rahmen in Zeichen-Koordinaten: x -7..169, y -15..237
+    private static final int BOX_W = 176, BOX_H = 252;
     private static boolean pressed, dragging;
     private static double grabX, grabY;
+    private static PhoneScreen.Image wallpaper;
 
     public static void register() {
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (!(screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen)) return;
             pressed = false;
             dragging = false;
+            if (HandyMod.config.inventoryPhone)
+                wallpaper = PhoneScreen.loadImage(client, Config.DIR.resolve("hintergrund.png"), "inventar");
 
             ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> {
                 if (!HandyMod.config.inventoryPhone) return;
-                int x = x(width), y = y(height);
-                boolean edge = inside(mouseX, mouseY, x, y) && onEdge(mouseX, mouseY, x, y);
-                g.fill(x, y, x + W, y + H, dragging || edge ? 0xFFFFD54F : 0xFF8A8F9C);   // Rand = Griff
-                g.fill(x + 3, y + 3, x + W - 3, y + H - 3, 0xFF07070A);
-                g.fillGradient(x + EDGE, y + EDGE, x + W - EDGE, y + H - EDGE, 0xFF3A2D7D, 0xFF0E1030);
-                String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
-                g.centeredText(client.font, time, x + W / 2, y + 22, 0xFFFFFFFF);
-                g.centeredText(client.font, "Öffnen", x + W / 2, y + 62, 0xFF80D8FF);
+                if (dragging) {                       // Handy folgt der Maus
+                    HandyMod.config.invX = (int) (mouseX - grabX);
+                    HandyMod.config.invY = (int) (mouseY - grabY);
+                }
+                float f = factor(height);
+                int x = x(width, f), y = y(height, f);
+                g.pose().pushMatrix();
+                g.pose().translate(x + 7 * f, y + 15 * f);
+                g.pose().scale(f, f);
+                PhoneScreen.drawPreview(g, client.font, wallpaper, client.getUser().getName());
+                g.pose().popMatrix();
             });
 
             ScreenMouseEvents.allowMouseClick(screen).register((s, event) -> {
                 if (!HandyMod.config.inventoryPhone || event.button() != 0) return true;
-                int x = x(width), y = y(height);
-                if (!inside(event.x(), event.y(), x, y)) return true;
+                float f = factor(height);
+                int x = x(width, f), y = y(height, f);
+                if (!inside(event.x(), event.y(), x, y, f)) return true;
                 pressed = true;
-                if (onEdge(event.x(), event.y(), x, y)) {
+                double edge = Math.max(8, 14 * f);
+                if (event.x() < x + edge || event.x() >= x + BOX_W * f - edge
+                        || event.y() < y + edge || event.y() >= y + BOX_H * f - edge) {
                     dragging = true;
                     grabX = event.x() - x;
                     grabY = event.y() - y;
@@ -47,17 +55,22 @@ public final class InventoryPhone {
                 return false;
             });
 
-            ScreenMouseEvents.allowMouseDrag(screen).register((s, event, dx, dy) -> {
-                if (!dragging) return !pressed;
-                HandyMod.config.invX = (int) (event.x() - grabX);
-                HandyMod.config.invY = (int) (event.y() - grabY);
+            ScreenMouseEvents.allowMouseDrag(screen).register((s, event, dx, dy) -> !pressed);
+
+            ScreenMouseEvents.allowMouseScroll(screen).register((s, mouseX, mouseY, horizontal, vertical) -> {
+                if (!HandyMod.config.inventoryPhone || vertical == 0) return true;
+                float f = factor(height);
+                if (!dragging && !inside(mouseX, mouseY, x(width, f), y(height, f), f)) return true;
+                HandyMod.config.invScale = Math.max(30, Math.min(100, HandyMod.config.invScale + (vertical > 0 ? 5 : -5)));
+                HandyMod.config.save();
                 return false;
             });
 
             ScreenMouseEvents.allowMouseRelease(screen).register((s, event) -> {
                 if (!pressed) return true;
+                float f = factor(height);
                 if (dragging) HandyMod.config.save();
-                else if (inside(event.x(), event.y(), x(width), y(height))) open(client);
+                else if (inside(event.x(), event.y(), x(width, f), y(height, f), f)) open(client);
                 pressed = false;
                 dragging = false;
                 return false;
@@ -73,21 +86,21 @@ public final class InventoryPhone {
         });
     }
 
-    private static int x(int width) {
-        int x = HandyMod.config.invX < 0 ? width - W - 8 : HandyMod.config.invX;
-        return Math.max(0, Math.min(width - W, x));
+    private static float factor(int height) {
+        return Math.min(HandyMod.config.invScale / 100f, height / (float) BOX_H);
     }
 
-    private static int y(int height) {
-        int y = HandyMod.config.invY < 0 ? (height - H) / 2 : HandyMod.config.invY;
-        return Math.max(0, Math.min(height - H, y));
+    private static int x(int width, float f) {
+        int x = HandyMod.config.invX < 0 ? 4 : HandyMod.config.invX;
+        return Math.max(0, Math.min(width - (int) (BOX_W * f), x));
     }
 
-    private static boolean inside(double mx, double my, int x, int y) {
-        return mx >= x && mx < x + W && my >= y && my < y + H;
+    private static int y(int height, float f) {
+        int y = HandyMod.config.invY < 0 ? (height - (int) (BOX_H * f)) / 2 : HandyMod.config.invY;
+        return Math.max(0, Math.min(height - (int) (BOX_H * f), y));
     }
 
-    private static boolean onEdge(double mx, double my, int x, int y) {
-        return mx < x + EDGE || mx >= x + W - EDGE || my < y + EDGE || my >= y + H - EDGE;
+    private static boolean inside(double mx, double my, int x, int y, float f) {
+        return mx >= x && mx < x + BOX_W * f && my >= y && my < y + BOX_H * f;
     }
 }
