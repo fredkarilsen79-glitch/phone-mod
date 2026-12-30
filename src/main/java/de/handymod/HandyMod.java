@@ -23,6 +23,7 @@ public class HandyMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         config = Config.load();
+        InventoryPhone.register();
         KeyMapping open = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.handymod.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, KeyMapping.Category.MISC));
         final boolean[] started = {false};

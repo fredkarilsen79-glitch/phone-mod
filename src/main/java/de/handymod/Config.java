@@ -10,6 +10,9 @@ public class Config {
     public int background = 0;       // 0-4 Farben, 5 = eigenes Bild
     public boolean caveMap = false;
     public int markColor = 0;
+    public int phonePos = 1;                  // 0 links, 1 Mitte, 2 rechts
+    public boolean inventoryPhone = false;    // kleines Handy im Inventar
+    public int invX = -1, invY = -1;          // seine Position (-1 = Standard)
     public boolean waypointTp = false;   // Teleport zu Wegpunkten (nur Einzelspieler)
     public int snakeBest, flierBest, breakoutBest, best2048;
     public boolean walk = false;    // Laufen mit offenem Handy

@@ -44,3 +44,5 @@ nutzen (Code setzen). Der Server-Betreiber kann alle Nachrichten lesen.
 - Eigene Bilder (PNG, JPG, BMP, GIF) in config/handymod/fotos legen (Galerie -> "Ordner")
 - Wegpunkte: Karte -> "Punkte", Name eingeben und "+"
 - Teleport (nur Einzelspieler, anfangs aus): Optionen -> "Wegpunkt-TP: AN", dann "TP" beim Wegpunkt
+- Position: Optionen -> "Position" (Links, Mitte, Rechts)
+- Handy im Inventar: Optionen -> "Im Inventar: AN"; am Rand halten zum Verschieben, innen klicken zum Oeffnen

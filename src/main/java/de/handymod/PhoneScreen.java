@@ -21,6 +21,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -70,7 +73,13 @@ public class PhoneScreen extends Screen {
     private long lastTick;
     private int lastMouseX = -1;
     private double flierPrevY, ballPrevX, ballPrevY;
-    private String sellConfirm;     // Preis, der noch bestaetigt werden muss
+    private String sellConfirm;
+    private record Product(String name, String search, Item item) {}
+    private static final List<Product> PRODUCTS = List.of(
+            new Product("Elytra", "elytra", Items.ELYTRA), new Product("Totem", "totem", Items.TOTEM_OF_UNDYING),
+            new Product("Netherit", "netherite", Items.NETHERITE_INGOT), new Product("Goldapfel", "golden apple", Items.GOLDEN_APPLE),
+            new Product("Shulker", "shulker", Items.SHULKER_BOX), new Product("Spawner", "spawner", Items.SPAWNER),
+            new Product("Diamant", "diamond", Items.DIAMOND), new Product("Enderperle", "ender pearl", Items.ENDER_PEARL));     // Preis, der noch bestaetigt werden muss
     private final int[] mapPixels = new int[36 * 36];
     private static final int[] MARKS = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF76FF03, 0xFFD500F9, 0xFFFFFFFF};
     private static final String[] MARK_NAMES = {"Rot", "Gelb", "Blau", "Grün", "Lila", "Weiß"};
@@ -95,7 +104,11 @@ public class PhoneScreen extends Screen {
 
     @Override
     protected void init() {
-        left = (width - W) / 2;
+        left = switch (HandyMod.config.phonePos) {
+            case 0 -> 12;
+            case 2 -> width - W - 14;
+            default -> (width - W) / 2;
+        };
         top = (height - H) / 2 + 4;
         if (wallpaper == null) wallpaper = loadImage(WALLPAPER, "wallpaper");
         open(app);
@@ -170,13 +183,11 @@ public class PhoneScreen extends Screen {
                 if (!onDonut()) break;
                 input = box(4, 18, W - 50, 40, "");
                 button(W - 44, 18, 40, 14, "Suchen", () -> search(input.getValue()));
-                String[][] quick = {{"Elytra", "elytra"}, {"Totem", "totem"}, {"Netherit", "netherite"},
-                        {"Goldapfel", "golden apple"}, {"Shulker", "shulker"}, {"Spawner", "spawner"}};
-                for (int i = 0; i < quick.length; i++) {
-                    String term = quick[i][1];
-                    button(4 + (i % 2) * 78, 38 + (i / 2) * 18, 74, 15, quick[i][0], () -> search(term));
+                for (int i = 0; i < PRODUCTS.size(); i++) {
+                    String term = PRODUCTS.get(i).search();
+                    button(4 + (i % 4) * 39, 36 + (i / 4) * 30, 35, 27, "", () -> search(term));
                 }
-                button(4, 94, W - 8, 15, "Alle Angebote", () -> command("ah"));
+                button(4, 98, W - 8, 15, "Alle Angebote", () -> command("ah"));
                 codeInput = box(4, 146, W - 8, 12, "");
                 button(4, 164, W - 8, 15, sellConfirm == null ? "Item in der Hand verkaufen" : "Wirklich für " + sellConfirm + "?", this::sell);
             }
@@ -248,31 +259,42 @@ public class PhoneScreen extends Screen {
                 button(W - 46, 3, 42, 12, "Ordner", () -> Util.getPlatform().openPath(Config.PHOTOS));
             }
             case SETTINGS -> {
-                button(12, 8, W - 24, 16, "Laufen am Handy: " + (HandyMod.config.walk ? "AN" : "AUS"), () -> {
+                String[] positions = {"Links", "Mitte", "Rechts"};
+                button(12, 4, W - 24, 14, "Laufen am Handy: " + (HandyMod.config.walk ? "AN" : "AUS"), () -> {
                     HandyMod.config.walk = !HandyMod.config.walk;
                     HandyMod.config.save();
                     releaseMovement();
                     open(App.SETTINGS);
                 });
-                if (minecraft.hasSingleplayerServer())
-                    button(12, 184, W - 24, 16, "Wegpunkt-TP: " + (HandyMod.config.waypointTp ? "AN" : "AUS"), () -> {
-                        HandyMod.config.waypointTp = !HandyMod.config.waypointTp;
-                        HandyMod.config.save();
-                        open(App.SETTINGS);
-                    });
-                button(12, 30, W - 24, 16, "Hintergrund: " + (HandyMod.config.background == 5 ? "eigenes Bild" : "Farbe " + (HandyMod.config.background + 1)), () -> {
+                button(12, 20, W - 24, 14, "Hintergrund: " + (HandyMod.config.background == 5 ? "eigenes Bild" : "Farbe " + (HandyMod.config.background + 1)), () -> {
                     HandyMod.config.background = (HandyMod.config.background + 1) % (wallpaper == null ? 5 : 6);
                     HandyMod.config.save();
                     open(App.SETTINGS);
                 });
-                input = box(12, 78, W - 24, 200, HandyMod.config.server);
-                codeInput = box(12, 112, W - 24, 64, HandyMod.config.code);
-                button(30, 140, W - 60, 16, "Verbinden", () -> {
+                button(12, 36, W - 24, 14, "Position: " + positions[Math.floorMod(HandyMod.config.phonePos, 3)], () -> {
+                    HandyMod.config.phonePos = Math.floorMod(HandyMod.config.phonePos + 1, 3);
+                    HandyMod.config.save();
+                    rebuildWidgets();                     // init() rechnet die Position neu
+                });
+                button(12, 52, W - 24, 14, "Im Inventar: " + (HandyMod.config.inventoryPhone ? "AN" : "AUS"), () -> {
+                    HandyMod.config.inventoryPhone = !HandyMod.config.inventoryPhone;
+                    HandyMod.config.save();
+                    open(App.SETTINGS);
+                });
+                input = box(12, 80, W - 24, 200, HandyMod.config.server);
+                codeInput = box(12, 108, W - 24, 64, HandyMod.config.code);
+                button(30, 126, W - 60, 14, "Verbinden", () -> {
                     HandyMod.config.server = input.getValue().trim();
                     HandyMod.config.code = codeInput.getValue();
                     HandyMod.config.save();
                     HandyMod.reconnect(minecraft);
                 });
+                if (minecraft.hasSingleplayerServer())
+                    button(12, 160, W - 24, 14, "Wegpunkt-TP: " + (HandyMod.config.waypointTp ? "AN" : "AUS"), () -> {
+                        HandyMod.config.waypointTp = !HandyMod.config.waypointTp;
+                        HandyMod.config.save();
+                        open(App.SETTINGS);
+                    });
             }
         }
     }
@@ -744,12 +766,17 @@ public class PhoneScreen extends Screen {
                 g.text(font, result.isEmpty() ? "" : "= " + result, left + 10, top + 36, 0xFFFFFFFF);
             }
             case SHOP -> {
-                g.centeredText(font, "Shop", left + W / 2, top + 5, 0xFFFFFFFF);
+                String title = "Shop";
+                for (int i = 0; i < PRODUCTS.size(); i++) {
+                    int x = left + 4 + (i % 4) * 39, y = top + 36 + (i / 4) * 30;
+                    if (onDonut() && mouseX >= x && mouseX < x + 35 && mouseY >= y && mouseY < y + 27) title = PRODUCTS.get(i).name();
+                }
+                g.centeredText(font, title, left + W / 2, top + 5, 0xFFFFFFFF);
                 if (!onDonut()) g.centeredText(font, "Nur auf Donut SMP", left + W / 2, top + 100, 0xFFFFFFFF);
                 else {
                     var item = minecraft.player.getMainHandItem();
                     g.text(font, font.plainSubstrByWidth(item.isEmpty() ? "Nichts in der Hand"
-                            : item.getCount() + "x " + item.getHoverName().getString(), W - 10), left + 5, top + 118, 0xFFFFE082);
+                            : item.getCount() + "x " + item.getHoverName().getString(), W - 28), left + 24, top + 119, 0xFFFFE082);
                     g.text(font, "Preis (z. B. 10k, 2m):", left + 5, top + 134, 0xFFFFFFFF);
                 }
             }
@@ -764,9 +791,9 @@ public class PhoneScreen extends Screen {
             }
             case GALLERY -> renderPhoto(g);
             case SETTINGS -> {
-                g.text(font, "Chat-Server (URL)", left + 12, top + 66, 0xFFFFFFFF);
-                g.text(font, "Code (optional)", left + 12, top + 101, 0xFFFFFFFF);
-                g.centeredText(font, HandyMod.chat.status, left + W / 2, top + 164, 0xFFAAAAAA);
+                g.text(font, "Chat-Server (URL)", left + 12, top + 70, 0xFFFFFFFF);
+                g.text(font, "Code (optional)", left + 12, top + 97, 0xFFFFFFFF);
+                g.centeredText(font, HandyMod.chat.status, left + W / 2, top + 145, 0xFFAAAAAA);
             }
             default -> {}
         }
@@ -786,7 +813,22 @@ public class PhoneScreen extends Screen {
                 g.centeredText(font, b.label, b.x + b.w / 2, b.y + (b.h - 8) / 2, 0xFFFFFFFF);
             }
         }
+        // Bilder erst nach den Kacheln zeichnen, damit sie obenauf liegen
+        if (app == App.SHOP && onDonut()) {
+            for (int i = 0; i < PRODUCTS.size(); i++)
+                icon(g, new ItemStack(PRODUCTS.get(i).item()), left + 4 + (i % 4) * 39 + 5.5f, top + 36 + (i / 4) * 30 + 1.5f, 1.5f);
+            var held = minecraft.player.getMainHandItem();
+            if (!held.isEmpty()) icon(g, held, left + 5, top + 114, 1f);
+        }
         super.extractRenderState(g, mouseX, mouseY, delta);
+    }
+
+    private static void icon(GuiGraphicsExtractor g, ItemStack stack, float x, float y, float scale) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.item(stack, 0, 0);
+        g.pose().popMatrix();
     }
 
     /** Rechteck mit abgerundeten Ecken (ohne doppelt gezeichnete Pixel). */
