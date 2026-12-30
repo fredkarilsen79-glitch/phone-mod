@@ -2,16 +2,12 @@ package de.handymod;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.file.*;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import javax.imageio.ImageIO;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -32,14 +28,14 @@ import net.minecraft.world.level.material.MapColor;
 import org.lwjgl.glfw.GLFW;
 
 public class PhoneScreen extends Screen {
-    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW, FLAPPY, MINESWEEPER, PONG, SIMON }
+    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW, SHOP }
 
     private static final int W = 160, H = 230;
     private static final int[][] COLORS = {
             {0xFF3A2D7D, 0xFF0E1030}, {0xFF12807A, 0xFF07222E}, {0xFFB0396F, 0xFF2A0F3D},
             {0xFF4A4F5C, 0xFF121317}, {0xFFE0762F, 0xFF4A1530}};
-    private static final int[] ICON_COLORS = {0xFF34C759, 0xFF8E5CF7, 0xFF2D9CDB, 0xFFFF9F0A, 0xFFE84C88, 0xFF7D8491, 0xFFD9B310};
-    // Eigene 9x9-Pixelsymbole: Chat, Spiele, Karte, Kamera, Galerie, Optionen, Notizen
+    private static final int[] ICON_COLORS = {0xFF34C759, 0xFF8E5CF7, 0xFF2D9CDB, 0xFFFF9F0A, 0xFFE84C88, 0xFF7D8491, 0xFFD9B310, 0xFFFF6B35};
+    // Eigene 9x9-Pixelsymbole: Chat, Spiele, Karte, Kamera, Galerie, Optionen, Notizen, Shop
     private static final String[][] ICONS = {
             {".#######.", "#########", "##.#.#.##", "#########", "#########", ".#######.", "..##.....", ".##......", "........."},
             {".........", ".#######.", "##.######", "#...##.##", "##.###.##", "#########", "###...###", "##.....##", "........."},
@@ -47,7 +43,8 @@ public class PhoneScreen extends Screen {
             {".........", "...###...", "#########", "###...###", "##..#..##", "##.###.##", "##..#..##", "###...###", "#########"},
             {"#########", "#.......#", "#....##.#", "#....##.#", "#..#....#", "#.###..##", "######.##", "#########", "........."},
             {"....#....", ".#.###.#.", "..#####..", ".##...##.", "###...###", ".##...##.", "..#####..", ".#.###.#.", "....#...."},
-            {".#######.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.##..#.", ".#.....#.", ".#######."}};
+            {".#######.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.##..#.", ".#.....#.", ".#######."},
+            {"...###...", "..#...#..", "#########", "#########", "##.###.##", "#########", "#########", "#########", ".#######."}};
 
     private record Button(int x, int y, int w, int h, String label, int icon, Runnable action) {}
     private record Image(Identifier id, int w, int h) {}
@@ -61,6 +58,7 @@ public class PhoneScreen extends Screen {
     private Games.TicTacToe ttt;
     private Image wallpaper, photo;
     private List<Path> photos = List.of();
+    private String sellConfirm;     // Preis, der noch bestaetigt werden muss
     private final int[] mapPixels = new int[36 * 36];
     private static final int[] MARKS = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF76FF03, 0xFFD500F9, 0xFFFFFFFF};
     private static final String[] MARK_NAMES = {"Rot", "Gelb", "Blau", "Grün", "Lila", "Weiß"};
@@ -75,10 +73,6 @@ public class PhoneScreen extends Screen {
     private final Set<KeyMapping> held = new HashSet<>();
     private Games.Game2048 g2048;
     private Games.Memory memory;
-    private Games.Flappy flappy;
-    private Games.Minesweeper minesweeper;
-    private Games.Pong pong;
-    private Games.Simon simon;
     private List<String> notes = new ArrayList<>();
     private final List<int[]> photoLinks = new ArrayList<>();   // {y, fotoId}
     private Path viewFile;
@@ -104,8 +98,8 @@ public class PhoneScreen extends Screen {
         if (app != App.HOME) button(45, H - 16, W - 90, 12, "Home", () -> open(App.HOME));
         switch (app) {
             case HOME -> {
-                App[] apps = {App.CHAT, App.GAMES, App.MAP, App.CAMERA, App.GALLERY, App.SETTINGS, App.NOTES};
-                String[] names = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen", "Notizen"};
+                App[] apps = {App.CHAT, App.GAMES, App.MAP, App.CAMERA, App.GALLERY, App.SETTINGS, App.NOTES, App.SHOP};
+                String[] names = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen", "Notizen", "Shop"};
                 for (int i = 0; i < apps.length; i++) {
                     App a = apps[i];
                     buttons.add(new Button(left + 15 + (i % 3) * 49, top + 64 + (i / 3) * 47, 32, 32, names[i], i, () -> open(a)));
@@ -117,14 +111,10 @@ public class PhoneScreen extends Screen {
                 button(4, 16, W - 8, 12, "An: " + (chatTo.isEmpty() ? "alle" : chatTo), this::nextRecipient);
             }
             case GAMES -> {
-                button(10, 22, 67, 34, "Snake", () -> { snake = new Games.Snake(); open(App.SNAKE); });
-                button(83, 22, 67, 34, "TicTacToe", () -> { ttt = new Games.TicTacToe(); open(App.TTT); });
-                button(10, 62, 67, 34, "2048", () -> { g2048 = new Games.Game2048(); open(App.G2048); });
-                button(83, 62, 67, 34, "Memory", () -> { memory = new Games.Memory(); open(App.MEMORY); });
-                button(10, 102, 67, 34, "Flappy", () -> { flappy = new Games.Flappy(); open(App.FLAPPY); });
-                button(83, 102, 67, 34, "Minesweeper", () -> { minesweeper = new Games.Minesweeper(); open(App.MINESWEEPER); });
-                button(10, 142, 67, 34, "Pong", () -> { pong = new Games.Pong(); open(App.PONG); });
-                button(83, 142, 67, 34, "Simon", () -> { simon = new Games.Simon(); open(App.SIMON); });
+                button(20, 30, W - 40, 28, "Snake", () -> { snake = new Games.Snake(); open(App.SNAKE); });
+                button(20, 66, W - 40, 28, "Tic-Tac-Toe", () -> { ttt = new Games.TicTacToe(); open(App.TTT); });
+                button(20, 102, W - 40, 28, "2048", () -> { g2048 = new Games.Game2048(); open(App.G2048); });
+                button(20, 138, W - 40, 28, "Memory", () -> { memory = new Games.Memory(); open(App.MEMORY); });
             }
             case G2048 -> button(30, 180, W - 60, 16, "Neues Spiel", () -> g2048 = new Games.Game2048());
             case MEMORY -> {
@@ -136,30 +126,6 @@ public class PhoneScreen extends Screen {
                 }
                 button(30, 182, W - 60, 16, "Neues Spiel", () -> { memory = new Games.Memory(); open(App.MEMORY); });
             }
-            case FLAPPY -> button(W - 44, 4, 40, 12, "Neu", () -> { flappy = new Games.Flappy(); });
-            case MINESWEEPER -> {
-                for (int i = 0; i < Games.Minesweeper.W * Games.Minesweeper.H; i++) {
-                    int c = i;
-                    String txt = "";
-                    if (minesweeper.open[i]) {
-                        txt = minesweeper.mine[i] ? "*" : (minesweeper.adj[i] > 0 ? String.valueOf(minesweeper.adj[i]) : "");
-                    } else if (minesweeper.flag[i]) {
-                        txt = "F";
-                    }
-                    button(10 + (i % Games.Minesweeper.W) * 20, 26 + (i / Games.Minesweeper.W) * 20, 18, 18, txt,
-                            () -> { minesweeper.reveal(c); open(App.MINESWEEPER); });
-                }
-                button(30, 190, W - 60, 14, "Neues Spiel", () -> { minesweeper = new Games.Minesweeper(); open(App.MINESWEEPER); });
-            }
-            case PONG -> button(W - 44, 4, 40, 12, "Neu", () -> { pong = new Games.Pong(); });
-            case SIMON -> {
-                String[] labels = {"Rot", "Grün", "Blau", "Gelb"};
-                for (int i = 0; i < 4; i++) {
-                    int p = i;
-                    button(18 + (i % 2) * 64, 42 + (i / 2) * 64, 60, 60, labels[i], () -> simon.press(p));
-                }
-                button(30, 178, W - 60, 16, "Neues Spiel", () -> { simon = new Games.Simon(); });
-            }
             case NOTES -> {
                 loadNotes();
                 input = box(4, 18, W - 40, 26, "");
@@ -168,6 +134,20 @@ public class PhoneScreen extends Screen {
                     int n = i;
                     button(W - 18, 40 + i * 16, 14, 13, "x", () -> { notes.remove(n); saveNotes(); open(App.NOTES); });
                 }
+            }
+            case SHOP -> {
+                if (!onDonut()) break;
+                input = box(4, 18, W - 50, 40, "");
+                button(W - 44, 18, 40, 14, "Suchen", () -> search(input.getValue()));
+                String[][] quick = {{"Elytra", "elytra"}, {"Totem", "totem"}, {"Netherit", "netherite"},
+                        {"Goldapfel", "golden apple"}, {"Shulker", "shulker"}, {"Spawner", "spawner"}};
+                for (int i = 0; i < quick.length; i++) {
+                    String term = quick[i][1];
+                    button(4 + (i % 2) * 78, 38 + (i / 2) * 18, 74, 15, quick[i][0], () -> search(term));
+                }
+                button(4, 94, W - 8, 15, "Alle Angebote", () -> command("ah"));
+                codeInput = box(4, 146, W - 8, 12, "");
+                button(4, 164, W - 8, 15, sellConfirm == null ? "Item in der Hand verkaufen" : "Wirklich für " + sellConfirm + "?", this::sell);
             }
             case VIEW -> {
                 release(photo);
@@ -199,11 +179,14 @@ public class PhoneScreen extends Screen {
                     HandyMod.config.save();
                     open(App.MAP);
                 });
-                input = box(4, 183, W - 40, 40, query);
-                button(W - 34, 183, 30, 14, "Los", this::startSearch);
-                button(4, 199, 40, 13, "Y -", () -> changeY(-4));
-                button(46, 199, W - 92, 13, mapY == null ? "Y: auto" : "Y: " + mapY, () -> { mapY = null; open(App.MAP); });
-                button(W - 44, 199, 40, 13, "Y +", () -> changeY(4));
+                // Blocksuche und freies Y-Level nur in eigenen Welten (auf Servern waere das X-Ray)
+                if (minecraft.hasSingleplayerServer()) {
+                    input = box(4, 183, W - 40, 40, query);
+                    button(W - 34, 183, 30, 14, "Los", this::startSearch);
+                    button(4, 199, 40, 13, "Y -", () -> changeY(-4));
+                    button(46, 199, W - 92, 13, mapY == null ? "Y: auto" : "Y: " + mapY, () -> { mapY = null; open(App.MAP); });
+                    button(W - 44, 199, 40, 13, "Y +", () -> changeY(4));
+                }
                 scanMap();
             }
             case CAMERA -> {
@@ -277,14 +260,7 @@ public class PhoneScreen extends Screen {
 
     private void setWallpaper() {
         if (photos.isEmpty()) return;
-        Path selected = photos.get(photoIndex);
-        try (NativeImage img = readAnyImage(selected)) {
-            if (img == null) return;
-            img.writeToFile(WALLPAPER);
-        } catch (Exception e) {
-            System.err.println("HandyMod: Hintergrund " + e);
-            return;
-        }
+        copy(photos.get(photoIndex), WALLPAPER);
         release(wallpaper);
         wallpaper = loadImage(WALLPAPER, "wallpaper");
         HandyMod.config.background = 5;
@@ -298,8 +274,7 @@ public class PhoneScreen extends Screen {
         Path file = photos.get(photoIndex);
         String to = chatTo;
         CompletableFuture.runAsync(() -> {
-            try (NativeImage full = readAnyImage(file)) {
-                if (full == null) return;
+            try (InputStream in = Files.newInputStream(file); NativeImage full = NativeImage.read(in)) {
                 int w = 320;
                 int h = Math.max(1, Math.min(640, full.getHeight() * w / full.getWidth()));
                 Path tmp = Config.DIR.resolve("senden.png");
@@ -324,6 +299,39 @@ public class PhoneScreen extends Screen {
         }));
     }
 
+    private boolean onDonut() {
+        var server = minecraft.getCurrentServer();
+        return server != null && server.ip.toLowerCase(Locale.ROOT).contains("donutsmp");
+    }
+
+    /** Ein Klick = ein Befehl. Gekauft wird von Hand im Menue des Servers. */
+    private void command(String cmd) {
+        if (minecraft.player == null || !onDonut()) return;
+        var connection = minecraft.player.connection;
+        minecraft.setScreen(null);
+        connection.sendCommand(cmd);
+    }
+
+    private void search(String term) {
+        String t = term.replaceAll("[^\\p{L}\\p{N} _-]", "").trim();
+        // "sell ..." wuerde etwas verkaufen statt suchen
+        if (!t.isEmpty() && !t.toLowerCase(Locale.ROOT).startsWith("sell")) command("ah " + t);
+    }
+
+    private void sell() {
+        String price = codeInput.getValue().trim().toLowerCase(Locale.ROOT);
+        if (!price.matches("[0-9]{1,12}([.][0-9]{1,3})?[kmb]?") || minecraft.player.getMainHandItem().isEmpty()) {
+            sellConfirm = null;
+        } else if (price.equals(sellConfirm)) {
+            sellConfirm = null;
+            command("ah sell " + price);
+            return;
+        } else sellConfirm = price;
+        String typed = codeInput.getValue();
+        open(App.SHOP);
+        codeInput.setValue(typed);
+    }
+
     private void sendChat() {
         if (input == null) return;
         HandyMod.chat.send(chatTo, input.getValue());
@@ -341,10 +349,9 @@ public class PhoneScreen extends Screen {
         input.setValue(draft);
     }
 
-    /** Gibt die Bewegungstasten an das Spiel weiter, ausser bei Spielen oder beim Tippen. */
+    /** Gibt die Bewegungstasten an das Spiel weiter, ausser bei Snake oder beim Tippen. */
     private void updateMovement() {
-        boolean inArcadeGame = app == App.SNAKE || app == App.G2048 || app == App.FLAPPY || app == App.PONG;
-        boolean allowed = HandyMod.config.walk && !inArcadeGame
+        boolean allowed = HandyMod.config.walk && app != App.SNAKE && app != App.G2048
                 && !(input != null && input.isFocused())
                 && !(codeInput != null && codeInput.isFocused());
         var o = minecraft.options;
@@ -368,13 +375,6 @@ public class PhoneScreen extends Screen {
         updateMovement();
         ticks++;
         if (app == App.SNAKE && ticks % 4 == 0) snake.step();
-        if (app == App.FLAPPY) flappy.step();
-        if (app == App.PONG) {
-            if (InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_W) || InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_UP)) pong.movePlayer(-3.5);
-            if (InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_S) || InputConstants.isKeyDown(minecraft.getWindow(), GLFW.GLFW_KEY_DOWN)) pong.movePlayer(3.5);
-            pong.step();
-        }
-        if (app == App.SIMON) simon.step();
         if (app == App.MAP) {
             searchStep();
             if (ticks % 10 == 0) scanMap();
@@ -390,10 +390,6 @@ public class PhoneScreen extends Screen {
             if (k == GLFW.GLFW_KEY_A || k == GLFW.GLFW_KEY_LEFT) { snake.turn(-1, 0); return true; }
             if (k == GLFW.GLFW_KEY_D || k == GLFW.GLFW_KEY_RIGHT) { snake.turn(1, 0); return true; }
         }
-        if (app == App.FLAPPY && (k == GLFW.GLFW_KEY_SPACE || k == GLFW.GLFW_KEY_W || k == GLFW.GLFW_KEY_UP)) {
-            flappy.flap();
-            return true;
-        }
         if (app == App.G2048) {
             int dir = k == GLFW.GLFW_KEY_A || k == GLFW.GLFW_KEY_LEFT ? 0 : k == GLFW.GLFW_KEY_D || k == GLFW.GLFW_KEY_RIGHT ? 1
                     : k == GLFW.GLFW_KEY_W || k == GLFW.GLFW_KEY_UP ? 2 : k == GLFW.GLFW_KEY_S || k == GLFW.GLFW_KEY_DOWN ? 3 : -1;
@@ -401,6 +397,10 @@ public class PhoneScreen extends Screen {
         }
         if (app == App.MAP && input != null && input.isFocused() && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) {
             startSearch();
+            return true;
+        }
+        if (app == App.SHOP && input != null && input.isFocused() && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) {
+            search(input.getValue());
             return true;
         }
         if (app == App.NOTES && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) { addNote(); return true; }
@@ -421,24 +421,9 @@ public class PhoneScreen extends Screen {
                 }
         for (Button b : List.copyOf(buttons)) {
             if (event.x() >= b.x && event.x() < b.x + b.w && event.y() >= b.y && event.y() < b.y + b.h) {
-                if (app == App.MINESWEEPER && event.button() == 1 && b.y < top + 188) {
-                    int col = (b.x - (left + 10)) / 20;
-                    int row = (b.y - (top + 26)) / 20;
-                    if (col >= 0 && col < Games.Minesweeper.W && row >= 0 && row < Games.Minesweeper.H) {
-                        minesweeper.toggleFlag(row * Games.Minesweeper.W + col);
-                        open(App.MINESWEEPER);
-                        return true;
-                    }
-                }
-                if (event.button() == 0) {
-                    b.action.run();
-                    return true;
-                }
+                b.action.run();
+                return true;
             }
-        }
-        if (app == App.FLAPPY && event.button() == 0 && event.x() >= left && event.x() < left + W && event.y() >= top + 20 && event.y() < top + H - 20) {
-            flappy.flap();
-            return true;
         }
         return super.mouseClicked(event, doubleClick);
     }
@@ -480,16 +465,6 @@ public class PhoneScreen extends Screen {
             }
             case CHAT -> renderChat(g);
             case SNAKE -> renderSnake(g);
-            case FLAPPY -> renderFlappy(g);
-            case MINESWEEPER -> {
-                String st = minesweeper.over ? "Boom! Verloren" : minesweeper.won ? "Gewonnen!" : "Rechtsklick = Flagge";
-                g.centeredText(font, st, left + W / 2, top + 10, 0xFFFFFFFF);
-            }
-            case PONG -> renderPong(g);
-            case SIMON -> {
-                String st = simon.over ? "Falsch! Runde " + simon.seq.size() : simon.showing ? "Merken..." : "Nachmachen! (" + simon.seq.size() + ")";
-                g.centeredText(font, st, left + W / 2, top + 16, 0xFFFFFFFF);
-            }
             case TTT -> {
                 int w = ttt.winner();
                 String s = w == 1 ? "Du gewinnst!" : w == 2 ? "Computer gewinnt" : ttt.full() ? "Unentschieden" : "Du bist X";
@@ -497,6 +472,16 @@ public class PhoneScreen extends Screen {
             }
             case MAP -> renderMap(g);
             case VIEW -> renderPhoto(g);
+            case SHOP -> {
+                g.centeredText(font, "Shop", left + W / 2, top + 5, 0xFFFFFFFF);
+                if (!onDonut()) g.centeredText(font, "Nur auf Donut SMP", left + W / 2, top + 100, 0xFFFFFFFF);
+                else {
+                    var item = minecraft.player.getMainHandItem();
+                    g.text(font, font.plainSubstrByWidth(item.isEmpty() ? "Nichts in der Hand"
+                            : item.getCount() + "x " + item.getHoverName().getString(), W - 10), left + 5, top + 118, 0xFFFFE082);
+                    g.text(font, "Preis (z. B. 10k, 2m):", left + 5, top + 134, 0xFFFFFFFF);
+                }
+            }
             case G2048 -> render2048(g);
             case MEMORY -> g.centeredText(font, "Züge: " + memory.moves, left + W / 2, top + 14, 0xFFFFFFFF);
             case NOTES -> {
@@ -517,9 +502,6 @@ public class PhoneScreen extends Screen {
             }
             default -> {}
         }
-        int[] simonBase = {0x99C62828, 0x992E7D32, 0x991565C0, 0x99F9A825};
-        int[] simonLit = {0xFFFF5252, 0xFF69F0AE, 0xFF448AFF, 0xFFFFFF00};
-        int buttonIdx = 0;
         for (Button b : buttons) {
             boolean hover = mouseX >= b.x && mouseX < b.x + b.w && mouseY >= b.y && mouseY < b.y + b.h;
             if (b.icon >= 0) {
@@ -532,15 +514,9 @@ public class PhoneScreen extends Screen {
                             g.fill(b.x + 3 + col * 3, b.y + 3 - lift + row * 3, b.x + 6 + col * 3, b.y + 6 - lift + row * 3, 0xFFFFFFFF);
                 g.centeredText(font, b.label, b.x + b.w / 2, b.y + b.h + 4, 0xFFFFFFFF);
             } else {
-                int col = hover ? 0xCC6C7BE0 : 0x88000000;
-                if (app == App.SIMON && buttonIdx >= 1 && buttonIdx <= 4) {
-                    int pad = buttonIdx - 1;
-                    col = simon.lit == pad ? simonLit[pad] : simonBase[pad];
-                }
-                rounded(g, b.x, b.y, b.w, b.h, col);
+                rounded(g, b.x, b.y, b.w, b.h, hover ? 0xCC6C7BE0 : 0x88000000);
                 g.centeredText(font, b.label, b.x + b.w / 2, b.y + (b.h - 8) / 2, 0xFFFFFFFF);
             }
-            buttonIdx++;
         }
         super.extractRenderState(g, mouseX, mouseY, delta);
     }
@@ -593,32 +569,6 @@ public class PhoneScreen extends Screen {
             g.fill(ox + p[0] * s, oy + p[1] * s, ox + p[0] * s + s - 1, oy + p[1] * s + s - 1, 0xFF66BB6A);
     }
 
-    private void renderFlappy(GuiGraphicsExtractor g) {
-        int ox = left + 10, oy = top + 24;
-        g.text(font, "Punkte: " + flappy.score + (flappy.over ? " - Ende" : ""), left + 6, top + 6, 0xFFFFFFFF);
-        g.fill(ox, oy, ox + Games.Flappy.W, oy + Games.Flappy.H, 0xFF192638);
-        for (int[] p : flappy.pipes) {
-            int px1 = Math.max(0, p[0]), px2 = Math.min(Games.Flappy.W, p[0] + 18);
-            if (px2 > px1) {
-                g.fill(ox + px1, oy, ox + px2, oy + Math.max(0, p[1] - 24), 0xFF43A047);
-                g.fill(ox + px1, oy + Math.min(Games.Flappy.H, p[1] + 24), ox + px2, oy + Games.Flappy.H, 0xFF43A047);
-            }
-        }
-        int by = (int) flappy.birdY;
-        g.fill(ox + 24, oy + by, ox + 34, oy + by + 10, 0xFFFFCA28);
-    }
-
-    private void renderPong(GuiGraphicsExtractor g) {
-        int ox = left + 10, oy = top + 24;
-        String title = pong.over ? (pong.s1 >= 5 ? "Du gewinnst!" : "KI gewinnt!") : (pong.s1 + " : " + pong.s2);
-        g.text(font, title, left + 6, top + 6, 0xFFFFFFFF);
-        g.fill(ox, oy, ox + Games.Pong.W, oy + Games.Pong.H, 0xFF101010);
-        g.fill(ox + Games.Pong.W / 2 - 1, oy, ox + Games.Pong.W / 2 + 1, oy + Games.Pong.H, 0x33FFFFFF);
-        g.fill(ox + 8, oy + (int) pong.p1Y, ox + 12, oy + (int) pong.p1Y + Games.Pong.PAD_H, 0xFF29B6F6);
-        g.fill(ox + Games.Pong.W - 12, oy + (int) pong.p2Y, ox + Games.Pong.W - 8, oy + (int) pong.p2Y + Games.Pong.PAD_H, 0xFFEF5350);
-        g.fill(ox + (int) pong.bx, oy + (int) pong.by, ox + (int) pong.bx + 6, oy + (int) pong.by + 6, 0xFFFFFFFF);
-    }
-
     /** Normal: Oberflaeche. Y-Modus: erster feste Block ab Kopfhoehe nach unten (Hoehlenkarte). */
     private void scanMap() {
         var level = minecraft.level;
@@ -668,7 +618,7 @@ public class PhoneScreen extends Screen {
     }
 
     private void startSearch() {
-        if (input == null || minecraft.player == null || minecraft.level == null) return;
+        if (input == null || minecraft.player == null || !minecraft.hasSingleplayerServer()) return;
         query = input.getValue().trim();
         setFocused(null);
         hits.clear();
@@ -694,7 +644,7 @@ public class PhoneScreen extends Screen {
     /** Pro Tick nur ein paar Chunks, damit das Spiel nicht haengt. */
     private void searchStep() {
         var level = minecraft.level;
-        if (level == null) return;
+        if (level == null || !minecraft.hasSingleplayerServer()) return;
         for (int n = 0; n < 6 && !toSearch.isEmpty() && hits.size() < 3000; n++) {
             int[] c = toSearch.poll();
             if (!level.hasChunk(c[0], c[1])) continue;
@@ -732,13 +682,14 @@ public class PhoneScreen extends Screen {
         }
         g.text(font, "X " + p.getBlockX() + " Y " + p.getBlockY() + " Z " + p.getBlockZ(), left + 6, top + 6, 0xFFFFFFFF);
         g.text(font, "1:" + step, ox + 2, oy + 134, 0xFFFFFFFF);
-        if (!wanted.isEmpty()) {
+        if (!minecraft.hasSingleplayerServer()) {
+            g.centeredText(font, "Mausrad: Zoom", left + W / 2, top + 186, 0xFFCCCCCC);
+            g.centeredText(font, "Suche nur im Einzelspieler", left + W / 2, top + 198, 0xFFCCCCCC);
+        } else if (!wanted.isEmpty()) {
             g.text(font, hits.size() + " Treffer" + (toSearch.isEmpty() ? "" : " ..."), ox + 2, oy + 2, mark);
             if (nearest != null)
                 g.text(font, "Nah: " + nearest.getX() + " " + nearest.getY() + " " + nearest.getZ(), ox + 2, oy + 12, mark);
-        } else if (!query.isEmpty()) {
-            g.text(font, "Kein Block so", ox + 2, oy + 2, mark);
-        }
+        } else if (!query.isEmpty()) g.text(font, "Kein Block so", ox + 2, oy + 2, mark);
     }
 
     @Override
@@ -763,34 +714,9 @@ public class PhoneScreen extends Screen {
         return super.mouseDragged(event, dx, dy);
     }
 
-    private static boolean isSupportedImage(Path p) {
-        if (!Files.isRegularFile(p)) return false;
-        String name = p.getFileName().toString().toLowerCase(Locale.ROOT);
-        return name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")
-                || name.endsWith(".bmp") || name.endsWith(".gif") || name.endsWith(".webp");
-    }
-
     private void loadPhotos() {
-        try {
-            Files.createDirectories(Config.PHOTOS);
-            List<Path> found = new ArrayList<>();
-            try (var s = Files.list(Config.PHOTOS)) {
-                s.filter(PhoneScreen::isSupportedImage).forEach(found::add);
-            }
-            if (Files.isDirectory(Config.DIR)) {
-                try (var s = Files.list(Config.DIR)) {
-                    s.filter(p -> isSupportedImage(p) && !p.getFileName().toString().equalsIgnoreCase("senden.png"))
-                            .forEach(found::add);
-                }
-            }
-            found.sort((a, b) -> {
-                try {
-                    return Files.getLastModifiedTime(b).compareTo(Files.getLastModifiedTime(a));
-                } catch (Exception e) {
-                    return b.getFileName().toString().compareTo(a.getFileName().toString());
-                }
-            });
-            photos = found;
+        try (var s = Files.list(Config.PHOTOS)) {
+            photos = s.filter(f -> f.toString().endsWith(".png")).sorted(Comparator.reverseOrder()).toList();
         } catch (Exception e) { photos = List.of(); }
         showPhoto(photoIndex);
     }
@@ -805,16 +731,7 @@ public class PhoneScreen extends Screen {
 
     private void deletePhoto() {
         if (photos.isEmpty()) return;
-        Path target = photos.get(photoIndex);
-        try { Files.deleteIfExists(target); } catch (Exception e) { return; }
-        if (target.equals(WALLPAPER)) {
-            release(wallpaper);
-            wallpaper = null;
-            if (HandyMod.config.background == 5) {
-                HandyMod.config.background = 0;
-                HandyMod.config.save();
-            }
-        }
+        try { Files.deleteIfExists(photos.get(photoIndex)); } catch (Exception e) { return; }
         loadPhotos();
     }
 
@@ -829,33 +746,14 @@ public class PhoneScreen extends Screen {
         g.blit(RenderPipelines.GUI_TEXTURED, photo.id, left + (W - w) / 2, top + 22, 0, 0, w, h, photo.w, photo.h, photo.w, photo.h);
     }
 
-    private static NativeImage readAnyImage(Path file) {
-        if (file == null || !Files.exists(file)) return null;
-        try (InputStream in = Files.newInputStream(file)) {
-            return NativeImage.read(in);
-        } catch (Exception ignored) {
-            try {
-                BufferedImage bi = ImageIO.read(file.toFile());
-                if (bi == null) return null;
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                ImageIO.write(bi, "png", baos);
-                return NativeImage.read(new ByteArrayInputStream(baos.toByteArray()));
-            } catch (Exception e) {
-                System.err.println("HandyMod: Bild konvertieren " + e);
-                return null;
-            }
-        }
-    }
-
     private Image loadImage(Path file, String key) {
-        NativeImage img = readAnyImage(file);
-        if (img == null) return null;
-        try {
+        if (!Files.exists(file)) return null;
+        try (InputStream in = Files.newInputStream(file)) {
+            NativeImage img = NativeImage.read(in);
             Identifier id = Identifier.fromNamespaceAndPath("handymod", key);
             minecraft.getTextureManager().register(id, new DynamicTexture(() -> "handymod " + key, img));
             return new Image(id, img.getWidth(), img.getHeight());
         } catch (Exception e) {
-            img.close();
             System.err.println("HandyMod: Bild " + e);
             return null;
         }

@@ -38,3 +38,4 @@ nutzen (Code setzen). Der Server-Betreiber kann alle Nachrichten lesen.
 - Spiele: Snake, Tic-Tac-Toe, 2048, Memory
 - Karte: Mausrad = Zoom, Maus ziehen = verschieben, "Mitte" = zurueck zu dir
 - Karte im Einzelspieler: Blockname eingeben (z. B. diamond) und "Los"; "Y -" / "Y +" = andere Hoehe
+- Shop (nur Donut SMP): suchen oeffnet /ah, verkaufen nutzt /ah sell mit dem Item in der Hand
