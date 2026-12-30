@@ -42,3 +42,5 @@ nutzen (Code setzen). Der Server-Betreiber kann alle Nachrichten lesen.
 - Neue Spiele: Flieger, Bloecke, Minensucher, Vier gewinnt
 - Taschenrechner: App "Rechner"
 - Eigene Bilder (PNG, JPG, BMP, GIF) in config/handymod/fotos legen (Galerie -> "Ordner")
+- Wegpunkte: Karte -> "Punkte", Name eingeben und "+"
+- Teleport (nur Einzelspieler, anfangs aus): Optionen -> "Wegpunkt-TP: AN", dann "TP" beim Wegpunkt

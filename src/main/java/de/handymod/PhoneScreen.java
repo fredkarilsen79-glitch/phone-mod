@@ -25,11 +25,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.material.MapColor;
 import org.lwjgl.glfw.GLFW;
 
 public class PhoneScreen extends Screen {
-    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW, SHOP, CALC, FLIER, BREAKOUT, MINES, FOUR }
+    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW, SHOP, CALC, FLIER, BREAKOUT, MINES, FOUR, POINTS }
 
     private static final int W = 160, H = 230;
     private static final int[][] COLORS = {
@@ -64,6 +65,7 @@ public class PhoneScreen extends Screen {
     private Games2.Breakout breakout;
     private Games2.Mines mines;
     private Games2.Four four;
+    private int pointPage;
     private String sum = "", result = "";
     private long lastTick;
     private int lastMouseX = -1;
@@ -178,6 +180,19 @@ public class PhoneScreen extends Screen {
                 codeInput = box(4, 146, W - 8, 12, "");
                 button(4, 164, W - 8, 15, sellConfirm == null ? "Item in der Hand verkaufen" : "Wirklich für " + sellConfirm + "?", this::sell);
             }
+            case POINTS -> {
+                input = box(4, 18, W - 40, 20, "");
+                button(W - 34, 18, 30, 14, "+", this::addPoint);
+                List<Waypoints.Point> list = herePoints(false);
+                int pages = Math.max(1, (list.size() + 6) / 7);
+                pointPage = Math.floorMod(pointPage, pages);
+                for (int i = 0; i < 7 && pointPage * 7 + i < list.size(); i++) {
+                    Waypoints.Point p = list.get(pointPage * 7 + i);
+                    button(W - 18, 38 + i * 23, 14, 20, "x", () -> { Waypoints.remove(p); open(App.POINTS); });
+                    if (canTeleport(p)) button(W - 40, 38 + i * 23, 20, 20, "TP", () -> teleport(p));
+                }
+                if (pages > 1) button(40, 199, W - 80, 12, "Seite " + (pointPage + 1) + "/" + pages, () -> { pointPage++; open(App.POINTS); });
+            }
             case VIEW -> {
                 release(photo);
                 photo = loadImage(viewFile, "photo");
@@ -208,6 +223,7 @@ public class PhoneScreen extends Screen {
                     HandyMod.config.save();
                     open(App.MAP);
                 });
+                button(104, 149, 46, 13, "Punkte", () -> { pointPage = 0; open(App.POINTS); });
                 // Blocksuche und freies Y-Level nur in eigenen Welten (auf Servern waere das X-Ray)
                 if (minecraft.hasSingleplayerServer()) {
                     input = box(4, 183, W - 40, 40, query);
@@ -238,6 +254,12 @@ public class PhoneScreen extends Screen {
                     releaseMovement();
                     open(App.SETTINGS);
                 });
+                if (minecraft.hasSingleplayerServer())
+                    button(12, 184, W - 24, 16, "Wegpunkt-TP: " + (HandyMod.config.waypointTp ? "AN" : "AUS"), () -> {
+                        HandyMod.config.waypointTp = !HandyMod.config.waypointTp;
+                        HandyMod.config.save();
+                        open(App.SETTINGS);
+                    });
                 button(12, 30, W - 24, 16, "Hintergrund: " + (HandyMod.config.background == 5 ? "eigenes Bild" : "Farbe " + (HandyMod.config.background + 1)), () -> {
                     HandyMod.config.background = (HandyMod.config.background + 1) % (wallpaper == null ? 5 : 6);
                     HandyMod.config.save();
@@ -490,6 +512,58 @@ public class PhoneScreen extends Screen {
         }
     }
 
+    private String worldKey() {
+        var server = minecraft.getSingleplayerServer();
+        if (server != null) return "welt:" + server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName();
+        var other = minecraft.getCurrentServer();
+        return other != null ? "server:" + other.ip.toLowerCase(Locale.ROOT) : "?";
+    }
+
+    private String dimKey() { return minecraft.level.dimension().identifier().toString(); }
+
+    /** Wegpunkte dieser Welt; auf Wunsch nur die der aktuellen Dimension. */
+    private List<Waypoints.Point> herePoints(boolean sameDimension) {
+        if (minecraft.level == null) return List.of();
+        String world = worldKey(), dim = dimKey();
+        return Waypoints.all().stream()
+                .filter(p -> world.equals(p.world) && (!sameDimension || dim.equals(p.dim))).toList();
+    }
+
+    private void addPoint() {
+        var player = minecraft.player;
+        if (input == null || player == null || minecraft.level == null) return;
+        Waypoints.Point p = new Waypoints.Point();
+        String name = input.getValue().trim();
+        p.name = name.isEmpty() ? "Punkt " + (herePoints(false).size() + 1) : name;
+        p.world = worldKey();
+        p.dim = dimKey();
+        p.x = player.getBlockX();
+        p.y = player.getBlockY();
+        p.z = player.getBlockZ();
+        Waypoints.add(p);
+        setFocused(null);
+        open(App.POINTS);
+    }
+
+    private boolean canTeleport(Waypoints.Point p) {
+        return HandyMod.config.waypointTp && minecraft.hasSingleplayerServer() && dimKey().equals(p.dim);
+    }
+
+    /** Teleport ueber den eingebauten Server der eigenen Welt. */
+    private void teleport(Waypoints.Point p) {
+        var server = minecraft.getSingleplayerServer();
+        if (server == null || minecraft.player == null || !canTeleport(p)) return;
+        var id = minecraft.player.getUUID();
+        minecraft.setScreen(null);
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(id);
+            if (player != null) {
+                player.teleportTo(p.x + 0.5, p.y, p.z + 0.5);
+                player.resetFallDistance();
+            }
+        });
+    }
+
     private void sendChat() {
         if (input == null) return;
         HandyMod.chat.send(chatTo, input.getValue());
@@ -576,6 +650,10 @@ public class PhoneScreen extends Screen {
             search(input.getValue());
             return true;
         }
+        if (app == App.POINTS && input != null && input.isFocused() && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) {
+            addPoint();
+            return true;
+        }
         if (app == App.NOTES && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) { addNote(); return true; }
         if (app == App.CHAT && (k == GLFW.GLFW_KEY_ENTER || k == GLFW.GLFW_KEY_KP_ENTER)) { sendChat(); setFocused(null); return true; }
         return super.keyPressed(event);
@@ -646,6 +724,19 @@ public class PhoneScreen extends Screen {
             }
             case MAP -> renderMap(g);
             case VIEW -> renderPhoto(g);
+            case POINTS -> {
+                g.centeredText(font, "Wegpunkte", left + W / 2, top + 5, 0xFFFFFFFF);
+                List<Waypoints.Point> list = herePoints(false);
+                if (list.isEmpty()) g.centeredText(font, "Name eingeben, dann +", left + W / 2, top + 90, 0xFFCCCCCC);
+                for (int i = 0; i < 7 && pointPage * 7 + i < list.size(); i++) {
+                    Waypoints.Point p = list.get(pointPage * 7 + i);
+                    int y = top + 38 + i * 23, width = canTeleport(p) ? W - 48 : W - 26;
+                    g.fill(left + 4, y, left + 4 + width, y + 20, 0x88000000);
+                    boolean here = minecraft.level != null && dimKey().equals(p.dim);
+                    g.text(font, font.plainSubstrByWidth(p.name, width - 6), left + 7, y + 2, here ? 0xFFFFFFFF : 0xFF999999);
+                    g.text(font, font.plainSubstrByWidth(p.x + " " + p.y + " " + p.z, width - 6), left + 7, y + 11, 0xFFAAAAAA);
+                }
+            }
             case FLIER, BREAKOUT, MINES, FOUR -> renderGames(g, mouseX);
             case CALC -> {
                 rounded(g, left + 5, top + 8, W - 10, 46, 0xCC000000);
@@ -676,9 +767,6 @@ public class PhoneScreen extends Screen {
                 g.text(font, "Chat-Server (URL)", left + 12, top + 66, 0xFFFFFFFF);
                 g.text(font, "Code (optional)", left + 12, top + 101, 0xFFFFFFFF);
                 g.centeredText(font, HandyMod.chat.status, left + W / 2, top + 164, 0xFFAAAAAA);
-                g.text(font, "Eigener Hintergrund:", left + 12, top + 180, 0xFFAAAAAA);
-                g.text(font, "config/handymod/", left + 12, top + 190, 0xFFAAAAAA);
-                g.text(font, "hintergrund.png", left + 12, top + 200, 0xFFAAAAAA);
             }
             default -> {}
         }
@@ -868,6 +956,15 @@ public class PhoneScreen extends Screen {
         if (me >= 0 && me < 36 && mz >= 0 && mz < 36) {
             g.fill(ox + me * 4 - 1, oy + mz * 4 - 1, ox + me * 4 + 5, oy + mz * 4 + 5, 0xFF000000);
             g.fill(ox + me * 4, oy + mz * 4, ox + me * 4 + 4, oy + mz * 4 + 4, mark);
+        }
+        for (Waypoints.Point w : herePoints(true)) {
+            int cx = Math.floorDiv(w.x - centerX(), step) + 18, cz = Math.floorDiv(w.z - centerZ(), step) + 18;
+            if (cx < 0 || cx >= 36 || cz < 0 || cz >= 36) continue;
+            int x = ox + cx * 4 + 2, y = oy + cz * 4 + 2;
+            g.fill(x - 1, y - 3, x + 1, y + 3, 0xFFFFFFFF);
+            g.fill(x - 3, y - 1, x + 3, y + 1, 0xFFFFFFFF);
+            String label = font.plainSubstrByWidth(w.name, 50);
+            g.text(font, label, Math.min(x + 4, ox + 143 - font.width(label)), Math.min(y - 4, oy + 135), 0xFFFFFFFF);
         }
         g.text(font, "X " + p.getBlockX() + " Y " + p.getBlockY() + " Z " + p.getBlockZ(), left + 6, top + 6, 0xFFFFFFFF);
         g.text(font, "1:" + step, ox + 2, oy + 134, 0xFFFFFFFF);
