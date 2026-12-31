@@ -3,6 +3,7 @@ package de.handymod;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.CameraType;
@@ -24,6 +25,7 @@ public class HandyMod implements ClientModInitializer {
     public void onInitializeClient() {
         config = Config.load();
         InventoryPhone.register();
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> MapMemory.saveNow());
         KeyMapping open = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.handymod.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, KeyMapping.Category.MISC));
         final boolean[] started = {false};
@@ -31,6 +33,7 @@ public class HandyMod implements ClientModInitializer {
             if (!started[0]) { started[0] = true; reconnect(mc); }
             while (open.consumeClick()) if (mc.screen == null && mc.player != null) mc.setScreen(new PhoneScreen());
             tickPhoto(mc);
+            MapMemory.tick(mc);
         });
     }
 

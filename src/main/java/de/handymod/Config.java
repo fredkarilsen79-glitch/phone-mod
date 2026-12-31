@@ -9,6 +9,9 @@ public class Config {
     public String code = "";
     public int background = 0;       // 0-4 Farben, 5 = eigenes Bild
     public boolean caveMap = false;
+    public int[] layout;                      // App-Plaetze auf den Seiten
+    public boolean rememberMap = true;        // besuchte Chunks auf der Karte merken
+    public int homePage;                      // zuletzt offene Seite
     public int markColor = 0;
     public int phonePos = 1;                  // 0 links, 1 Mitte, 2 rechts
     public boolean inventoryPhone = false;    // kleines Handy im Inventar

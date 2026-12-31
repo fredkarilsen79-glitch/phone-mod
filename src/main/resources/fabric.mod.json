@@ -5,6 +5,10 @@
   "name": "HandyMod",
   "description": "Handy mit Chat, Spielen, Karte und Kamera",
   "environment": "client",
-  "entrypoints": { "client": ["de.handymod.HandyMod"] },
+  "icon": "assets/handymod/icon.png",
+  "entrypoints": {
+    "client": ["de.handymod.HandyMod"],
+    "modmenu": ["de.handymod.ModMenuIntegration"]
+  },
   "depends": { "fabricloader": ">=0.20.1", "minecraft": "26.1.2", "java": ">=25", "fabric-api": "*" }
 }

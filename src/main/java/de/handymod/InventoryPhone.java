@@ -3,6 +3,7 @@ package de.handymod;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 
@@ -19,6 +20,7 @@ public final class InventoryPhone {
     public static void register() {
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (!(screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen)) return;
+            HandyMod.config.layout = Apps.normalize(HandyMod.config.layout);
             pressed = false;
             dragging = false;
             if (HandyMod.config.inventoryPhone)
@@ -70,7 +72,8 @@ public final class InventoryPhone {
                 if (!pressed) return true;
                 float f = factor(height);
                 if (dragging) HandyMod.config.save();
-                else if (inside(event.x(), event.y(), x(width, f), y(height, f), f)) open(client);
+                else if (inside(event.x(), event.y(), x(width, f), y(height, f), f))
+                    open(client, screen, PhoneScreen.previewApp((event.x() - x(width, f)) / f - 7, (event.y() - y(height, f)) / f - 15));
                 pressed = false;
                 dragging = false;
                 return false;
@@ -78,24 +81,24 @@ public final class InventoryPhone {
         });
     }
 
-    private static void open(Minecraft mc) {
+    private static void open(Minecraft mc, Screen inventory, int app) {
         mc.execute(() -> {
-            if (mc.player == null) return;
-            mc.player.closeContainer();
-            mc.setScreen(new PhoneScreen());
+            // nicht oeffnen, solange ein Gegenstand an der Maus haengt
+            if (mc.player == null || !mc.player.containerMenu.getCarried().isEmpty()) return;
+            mc.setScreen(new PhoneScreen(inventory, app));
         });
     }
 
-    private static float factor(int height) {
+    static float factor(int height) {
         return Math.min(HandyMod.config.invScale / 100f, height / (float) BOX_H);
     }
 
-    private static int x(int width, float f) {
+    static int x(int width, float f) {
         int x = HandyMod.config.invX < 0 ? 4 : HandyMod.config.invX;
         return Math.max(0, Math.min(width - (int) (BOX_W * f), x));
     }
 
-    private static int y(int height, float f) {
+    static int y(int height, float f) {
         int y = HandyMod.config.invY < 0 ? (height - (int) (BOX_H * f)) / 2 : HandyMod.config.invY;
         return Math.max(0, Math.min(height - (int) (BOX_H * f), y));
     }

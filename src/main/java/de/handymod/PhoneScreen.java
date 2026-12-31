@@ -35,13 +35,14 @@ import net.minecraft.world.level.material.MapColor;
 import org.lwjgl.glfw.GLFW;
 
 public class PhoneScreen extends Screen {
-    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW, SHOP, CALC, FLIER, BREAKOUT, MINES, FOUR, POINTS }
+    private enum App { HOME, CHAT, GAMES, SNAKE, TTT, MAP, CAMERA, GALLERY, SETTINGS, NOTES, G2048, MEMORY, VIEW, SHOP, CALC, FLIER, BREAKOUT, MINES, FOUR, POINTS, STORE, EXTRA }
 
     private static final int W = 160, H = 230;
     private static final int[][] COLORS = {
             {0xFF3A2D7D, 0xFF0E1030}, {0xFF12807A, 0xFF07222E}, {0xFFB0396F, 0xFF2A0F3D},
             {0xFF4A4F5C, 0xFF121317}, {0xFFE0762F, 0xFF4A1530}};
-    private static final int[] ICON_COLORS = {0xFF34C759, 0xFF8E5CF7, 0xFF2D9CDB, 0xFFFF9F0A, 0xFFE84C88, 0xFF7D8491, 0xFFD9B310, 0xFFFF6B35, 0xFF4B5563};
+    private static final int[] ICON_COLORS = {0xFF34C759, 0xFF8E5CF7, 0xFF2D9CDB, 0xFFFF9F0A, 0xFFE84C88, 0xFF7D8491, 0xFFD9B310, 0xFFFF6B35, 0xFF4B5563,
+            0xFF1D6FF2, 0xFF22223B, 0xFFB91C5C, 0xFF7C2D12, 0xFF334155, 0xFF0F766E, 0xFFA16207};
     // Eigene 9x9-Pixelsymbole: Chat, Spiele, Karte, Kamera, Galerie, Optionen, Notizen, Shop, Rechner
     private static final String[][] ICONS = {
             {".#######.", "#########", "##.#.#.##", "#########", "#########", ".#######.", "..##.....", ".##......", "........."},
@@ -52,12 +53,24 @@ public class PhoneScreen extends Screen {
             {"....#....", ".#.###.#.", "..#####..", ".##...##.", "###...###", ".##...##.", "..#####..", ".#.###.#.", "....#...."},
             {".#######.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.##..#.", ".#.....#.", ".#######."},
             {"...###...", "..#...#..", "#########", "#########", "##.###.##", "#########", "#########", "#########", ".#######."},
-            {"#########", "#.......#", "#########", ".........", "##.##.##.", "##.##.##.", ".........", "##.##.##.", "##.##.##."}};
+            {"#########", "#.......#", "#########", ".........", "##.##.##.", "##.##.##.", ".........", "##.##.##.", "##.##.##."},
+            {"....#....", "....#....", "....#....", "..#####..", "...###...", "....#....", "#.......#", "#.......#", "#########"},
+            {"..#####..", ".#..#..#.", "#...#...#", "#...#...#", "#...###.#", "#.......#", "#.......#", ".#.....#.", "..#####.."},
+            {"#########", "#.......#", "#.#...#.#", "#.......#", "#...#...#", "#.......#", "#.#...#.#", "#.......#", "#########"},
+            {"#########", "#.......#", "#.#####.#", "#.#...#.#", "#.#...#.#", "#.#...#.#", "#.#####.#", "#.......#", "#########"},
+            {"..#####..", ".........", "....##...", "....##...", ".........", ".........", ".........", "..#####..", "........."},
+            {"####.####", "####.####", "####.####", "####.####", ".........", "####.####", "####.####", "####.####", "####.####"},
+            {"..#####..", ".#.....#.", "#..###..#", "#..###..#", "#..###..#", ".#.....#.", "..#.#.#..", "..#####..", "...###..."}};
 
     private record Button(int x, int y, int w, int h, String label, int icon, Runnable action) {}
     record Image(Identifier id, int w, int h) {}
 
     private float scale = 1f;
+    private Screen parent;                 // Inventar, wenn das Handy dort offen ist
+    private int homePage, storePage, pressSlot = -1;
+    private double pressX, pressY, dragX, dragY, grabX, grabY;
+    private boolean moving, movingPhone;
+    private MiniApps.MiniApp extra;
     private final List<Button> buttons = new ArrayList<>();
     private App app = App.HOME;
     private int left, top, ticks, photoIndex;
@@ -87,7 +100,7 @@ public class PhoneScreen extends Screen {
     private final int[] mapPixels = new int[36 * 36];
     private static final int[] MARKS = {0xFFFF1744, 0xFFFFEA00, 0xFF00E5FF, 0xFF76FF03, 0xFFD500F9, 0xFFFFFFFF};
     private static final String[] MARK_NAMES = {"Rot", "Gelb", "Blau", "Grün", "Lila", "Weiß"};
-    private static final int[] ZOOMS = {1, 2, 4, 8, 16};      // Bloecke pro Kartenfeld
+    private static final int[] ZOOMS = {1, 2, 4, 8, 16, 32};      // Bloecke pro Kartenfeld
     private int zoom = 1;
     private double panX, panZ;
     private Integer mapY;                                      // null = Hoehe des Spielers
@@ -104,7 +117,20 @@ public class PhoneScreen extends Screen {
     private static final Path NOTES = Config.DIR.resolve("notizen.txt");
     private static final Path WALLPAPER = Config.DIR.resolve("hintergrund.png");
 
-    public PhoneScreen() { super(Component.literal("Handy")); }
+    public PhoneScreen() {
+        super(Component.literal("Handy"));
+        HandyMod.config.layout = Apps.normalize(HandyMod.config.layout);
+        homePage = Math.floorMod(HandyMod.config.homePage, HandyMod.config.layout.length / Apps.PER_PAGE);
+    }
+
+    /** Aus dem Inventar geoeffnet: gleiche Stelle, alle Funktionen. appId < 0 = Startseite. */
+    PhoneScreen(Screen inventory, int appId) {
+        this();
+        parent = inventory;
+        startApp = appId;
+    }
+
+    private int startApp = -1;
 
     @Override
     protected void init() {
@@ -117,8 +143,59 @@ public class PhoneScreen extends Screen {
             default -> (vw - W) / 2;
         };
         top = (vh - H) / 2 + 4;
+        if (parent != null) {                  // Position und Groesse wie im Inventar
+            scale = InventoryPhone.factor(height);
+            left = (int) (InventoryPhone.x(width, scale) / scale) + 7;
+            top = (int) (InventoryPhone.y(height, scale) / scale) + 15;
+        }
         if (wallpaper == null) wallpaper = loadImage(minecraft, WALLPAPER, "wallpaper");
-        open(app);
+        if (startApp >= 0) {
+            int id = startApp;
+            startApp = -1;
+            openApp(id);
+        } else open(app);
+    }
+
+    private void openApp(int id) {
+        switch (id) {
+            case 0 -> open(App.CHAT);
+            case 1 -> open(App.GAMES);
+            case 2 -> open(App.MAP);
+            case 3 -> open(App.CAMERA);
+            case 4 -> open(App.GALLERY);
+            case 5 -> open(App.SETTINGS);
+            case 6 -> open(App.NOTES);
+            case 7 -> open(App.SHOP);
+            case 8 -> open(App.CALC);
+            case 9 -> { storePage = 0; open(App.STORE); }
+            default -> { extra = MiniApps.get(id); open(App.EXTRA); }
+        }
+    }
+
+    /** Beim Ziehen alles mitschieben, ohne die App neu zu laden. */
+    private void followMouse() {
+        int newLeft = (int) (InventoryPhone.x(width, scale) / scale) + 7;
+        int newTop = (int) (InventoryPhone.y(height, scale) / scale) + 15;
+        int mx = newLeft - left, my = newTop - top;
+        left = newLeft;
+        top = newTop;
+        buttons.replaceAll(b -> new Button(b.x + mx, b.y + my, b.w, b.h, b.label, b.icon, b.action));
+        for (EditBox box : new EditBox[]{input, codeInput})
+            if (box != null) box.setPosition(box.getX() + mx, box.getY() + my);
+        photoLinks.clear();
+    }
+
+    private void closePhone() {
+        if (parent != null && minecraft.player != null) {
+            parent = null;
+            minecraft.player.closeContainer();
+        }
+    }
+
+    @Override
+    public void onClose() {
+        if (parent != null) minecraft.setScreen(parent);
+        else super.onClose();
     }
 
     private void open(App next) {
@@ -129,14 +206,7 @@ public class PhoneScreen extends Screen {
         buttons.clear();
         if (app != App.HOME) button(45, H - 16, W - 90, 12, "Home", () -> open(App.HOME));
         switch (app) {
-            case HOME -> {
-                App[] apps = {App.CHAT, App.GAMES, App.MAP, App.CAMERA, App.GALLERY, App.SETTINGS, App.NOTES, App.SHOP, App.CALC};
-                String[] names = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen", "Notizen", "Shop", "Rechner"};
-                for (int i = 0; i < apps.length; i++) {
-                    App a = apps[i];
-                    buttons.add(new Button(left + 15 + (i % 3) * 49, top + 64 + (i / 3) * 47, 32, 32, names[i], i, () -> open(a)));
-                }
-            }
+            case HOME -> {}
             case CHAT -> {
                 input = box(4, H - 36, W - 40, 200, "");
                 button(W - 34, H - 36, 30, 14, "OK", this::sendChat);
@@ -212,6 +282,22 @@ public class PhoneScreen extends Screen {
                 }
                 if (pages > 1) button(40, 199, W - 80, 12, "Seite " + (pointPage + 1) + "/" + pages, () -> { pointPage++; open(App.POINTS); });
             }
+            case STORE -> {
+                List<Integer> list = storeList();
+                int pages = (list.size() + 6) / 7;
+                storePage = Math.floorMod(storePage, pages);
+                for (int i = 0; i < 7 && storePage * 7 + i < list.size(); i++) {
+                    int id = list.get(storePage * 7 + i);
+                    boolean has = Apps.installed(HandyMod.config.layout, id);
+                    button(W - 56, 20 + i * 25, 52, 20, has ? "Löschen" : "Laden", () -> {
+                        if (has) Apps.uninstall(HandyMod.config.layout, id);
+                        else HandyMod.config.layout = Apps.install(HandyMod.config.layout, id);
+                        HandyMod.config.save();
+                        open(App.STORE);
+                    });
+                }
+                button(40, 198, W - 80, 13, "Seite " + (storePage + 1) + "/" + pages, () -> { storePage++; open(App.STORE); });
+            }
             case VIEW -> {
                 release(photo);
                 photo = loadImage(minecraft, viewFile, "photo");
@@ -254,8 +340,8 @@ public class PhoneScreen extends Screen {
                 scanMap();
             }
             case CAMERA -> {
-                button(30, 60, W - 60, 40, "Foto machen", () -> HandyMod.takePhoto(minecraft, false));
-                button(30, 112, W - 60, 40, "Selfie", () -> HandyMod.takePhoto(minecraft, true));
+                button(30, 60, W - 60, 40, "Foto machen", () -> { closePhone(); HandyMod.takePhoto(minecraft, false); });
+                button(30, 112, W - 60, 40, "Selfie", () -> { closePhone(); HandyMod.takePhoto(minecraft, true); });
             }
             case GALLERY -> {
                 loadPhotos();
@@ -406,8 +492,10 @@ public class PhoneScreen extends Screen {
         }));
     }
 
-    private boolean onDonut() {
-        var server = minecraft.getCurrentServer();
+    private static boolean visible(int id) { return id != 7 || onDonut(); }
+
+    private static boolean onDonut() {
+        var server = Minecraft.getInstance().getCurrentServer();
         return server != null && server.ip.toLowerCase(Locale.ROOT).contains("donutsmp");
     }
 
@@ -415,6 +503,7 @@ public class PhoneScreen extends Screen {
     private void command(String cmd) {
         if (minecraft.player == null || !onDonut()) return;
         var connection = minecraft.player.connection;
+        closePhone();
         minecraft.setScreen(null);
         connection.sendCommand(cmd);
     }
@@ -604,6 +693,7 @@ public class PhoneScreen extends Screen {
         var server = minecraft.getSingleplayerServer();
         if (server == null || minecraft.player == null || !canTeleport(p)) return;
         var id = minecraft.player.getUUID();
+        closePhone();
         minecraft.setScreen(null);
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(id);
@@ -633,7 +723,7 @@ public class PhoneScreen extends Screen {
 
     /** Gibt die Bewegungstasten an das Spiel weiter, ausser bei Snake oder beim Tippen. */
     private void updateMovement() {
-        boolean allowed = HandyMod.config.walk && app != App.SNAKE && app != App.G2048 && app != App.FLIER && app != App.BREAKOUT
+        boolean allowed = HandyMod.config.walk && parent == null && app != App.EXTRA && app != App.SNAKE && app != App.G2048 && app != App.FLIER && app != App.BREAKOUT
                 && !(input != null && input.isFocused())
                 && !(codeInput != null && codeInput.isFocused());
         var o = minecraft.options;
@@ -667,6 +757,7 @@ public class PhoneScreen extends Screen {
             ballPrevY = breakout.by;
             breakout.step();
         }
+        if (app == App.EXTRA) extra.tick();
         saveBest();
         if (app == App.MAP) {
             searchStep();
@@ -677,6 +768,11 @@ public class PhoneScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int k = event.key();
+        if (parent != null && (input == null || !input.isFocused()) && (codeInput == null || !codeInput.isFocused())
+                && minecraft.options.keyInventory.matches(event)) {
+            onClose();
+            return true;
+        }
         if (app == App.SNAKE) {
             if (k == GLFW.GLFW_KEY_W || k == GLFW.GLFW_KEY_UP) { snake.turn(0, -1); return true; }
             if (k == GLFW.GLFW_KEY_S || k == GLFW.GLFW_KEY_DOWN) { snake.turn(0, 1); return true; }
@@ -712,6 +808,28 @@ public class PhoneScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent raw, boolean doubleClick) {
         MouseButtonEvent event = scaled(raw);
+        if (parent != null) {
+            double x = event.x() - left, y = event.y() - top;
+            if (x < -7 || x >= W + 9 || y < -15 || y >= H + 7) { onClose(); return true; }   // daneben = zurueck ins Inventar
+            if (x < 0 || x >= W || y < 0 || y >= H) {                                        // Rand = verschieben
+                movingPhone = true;
+                grabX = raw.x() - InventoryPhone.x(width, scale);
+                grabY = raw.y() - InventoryPhone.y(height, scale);
+                return true;
+            }
+        }
+        if (app == App.HOME) {
+            int s = slotAt(event.x() - left, event.y() - top);
+            int slot = s < 0 ? -1 : homePage * Apps.PER_PAGE + s;
+            if (slot >= 0 && slot < HandyMod.config.layout.length && HandyMod.config.layout[slot] >= 0
+                    && visible(HandyMod.config.layout[slot])) {
+                pressSlot = slot;
+                pressX = event.x();
+                pressY = event.y();
+                return true;
+            }
+        }
+        if (app == App.EXTRA) extra.click(event.x() - left, event.y() - top);
         // Klick neben ein Textfeld beendet das Tippen
         if ((input == null || !input.isMouseOver(event.x(), event.y()))
                 && (codeInput == null || !codeInput.isMouseOver(event.x(), event.y()))) setFocused(null);
@@ -730,8 +848,6 @@ public class PhoneScreen extends Screen {
         }
         return super.mouseClicked(event, doubleClick);
     }
-
-    static final String[] APP_NAMES = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen", "Notizen", "Shop", "Rechner"};
 
     private static void drawShell(GuiGraphicsExtractor g, Font font, int left, int top, Image wallpaper) {
         rounded(g, left - 7, top - 15, W + 14, H + 22, 0xFF8A8F9C);   // Metallrahmen
@@ -775,12 +891,77 @@ public class PhoneScreen extends Screen {
         g.centeredText(font, label, x + 16, y + 36, 0xFFFFFFFF);
     }
 
-    /** Startbildschirm ab (0,0), z. B. fuer das Handy im Inventar. */
+    private static void drawPage(GuiGraphicsExtractor g, Font font, int left, int top, int page, int hidden) {
+        int[] layout = HandyMod.config.layout;
+        for (int i = 0; i < Apps.PER_PAGE; i++) {
+            int slot = page * Apps.PER_PAGE + i;
+            if (slot >= layout.length || layout[slot] < 0 || slot == hidden || !visible(layout[slot])) continue;
+            drawAppIcon(g, font, left + 15 + (i % 3) * 49, top + 64 + (i / 3) * 47, layout[slot], Apps.NAMES[layout[slot]], 0);
+        }
+        int pages = layout.length / Apps.PER_PAGE;
+        for (int i = 0; i < pages; i++)
+            g.fill(left + W / 2 - pages * 4 + i * 8, top + 213, left + W / 2 - pages * 4 + i * 8 + 4, top + 217,
+                    i == page ? 0xFFFFFFFF : 0x66FFFFFF);
+    }
+
+    /** Startbildschirm ab (0,0), fuer das Handy im Inventar. */
     static void drawPreview(GuiGraphicsExtractor g, Font font, Image wallpaper, String name) {
         drawShell(g, font, 0, 0, wallpaper);
         drawHeader(g, font, 0, 0, name);
-        for (int i = 0; i < APP_NAMES.length; i++)
-            drawAppIcon(g, font, 15 + (i % 3) * 49, 64 + (i / 3) * 47, i, APP_NAMES[i], 0);
+        drawPage(g, font, 0, 0, 0, -1);
+    }
+
+    /** App an dieser Stelle der ersten Seite (-1 = keine). */
+    static int previewApp(double x, double y) {
+        int slot = slotAt(x, y);
+        int[] layout = HandyMod.config.layout;
+        return slot >= 0 && slot < layout.length && layout[slot] >= 0 && visible(layout[slot]) ? layout[slot] : -1;
+    }
+
+    private static int slotAt(double x, double y) {
+        if (x < 7 || x >= 154 || y < 60 || y >= 201) return -1;
+        return (int) ((y - 60) / 47) * 3 + Math.min(2, (int) ((x - 7) / 49));
+    }
+
+    private void renderHome(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        drawHeader(g, font, left, top, minecraft.getUser().getName());
+        drawPage(g, font, left, top, homePage, moving ? pressSlot : -1);
+        if (moving) {
+            int id = HandyMod.config.layout[pressSlot];
+            drawAppIcon(g, font, mouseX - 16, mouseY - 16, id, Apps.NAMES[id], 3);
+            g.centeredText(font, "< Rand = andere Seite >", left + W / 2, top + 203, 0xFFFFE082);
+        }
+    }
+
+    private List<Integer> storeList() {
+        List<Integer> list = new ArrayList<>();
+        for (int id = Apps.FIRST_EXTRA; id < Apps.NAMES.length; id++) list.add(id);
+        for (int id = 0; id < Apps.FIRST_EXTRA; id++) if (Apps.removable(id) && visible(id)) list.add(id);
+        return list;
+    }
+
+    /** Maus losgelassen: App oeffnen oder an die neue Stelle legen. */
+    private void releaseHome(double x, double y) {
+        int from = pressSlot;
+        pressSlot = -1;
+        if (!moving) { openApp(HandyMod.config.layout[from]); return; }
+        moving = false;
+        int to;
+        if (x - left < 8 && homePage > 0) to = freeSlot(--homePage);
+        else if (x - left > W - 8 && homePage < 7) to = freeSlot(++homePage);
+        else {
+            int s = slotAt(x - left, y - top);
+            to = s < 0 ? -1 : homePage * Apps.PER_PAGE + s;
+        }
+        HandyMod.config.layout = Apps.move(HandyMod.config.layout, from, to);
+        HandyMod.config.save();
+    }
+
+    private int freeSlot(int page) {
+        int[] layout = HandyMod.config.layout;
+        for (int i = page * Apps.PER_PAGE; i < (page + 1) * Apps.PER_PAGE; i++)
+            if (i >= layout.length || layout[i] < 0) return i;
+        return page * Apps.PER_PAGE;
     }
 
     @Override
@@ -790,11 +971,35 @@ public class PhoneScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         mouseX = (int) (mouseX / scale);
         mouseY = (int) (mouseY / scale);
+        if (parent != null) {                  // Inventar dahinter zeigen
+            parent.extractBackground(g, -1, -1, delta);
+            parent.extractRenderState(g, -1, -1, delta);
+            g.nextStratum();
+        }
         g.pose().pushMatrix();
         g.pose().scale(scale, scale);
         drawShell(g, font, left, top, wallpaper);
         switch (app) {
-            case HOME -> drawHeader(g, font, left, top, minecraft.getUser().getName());
+            case HOME -> renderHome(g, mouseX, mouseY);
+            case STORE -> {
+                g.centeredText(font, "App Store", left + W / 2, top + 6, 0xFFFFFFFF);
+                List<Integer> list = storeList();
+                for (int i = 0; i < 7 && storePage * 7 + i < list.size(); i++) {
+                    int id = list.get(storePage * 7 + i), y = top + 20 + i * 25;
+                    rounded(g, left + 4, y, 20, 20, ICON_COLORS[id]);
+                    for (int row = 0; row < 9; row++)
+                        for (int col = 0; col < 9; col++)
+                            if (ICONS[id][row].charAt(col) == '#')
+                                g.fill(left + 5 + col * 2, y + 1 + row * 2, left + 7 + col * 2, y + 3 + row * 2, 0xFFFFFFFF);
+                    g.text(font, Apps.NAMES[id], left + 29, y + 6, 0xFFFFFFFF);
+                }
+            }
+            case EXTRA -> {
+                g.pose().pushMatrix();
+                g.pose().translate(left, top);
+                extra.draw(g, font);
+                g.pose().popMatrix();
+            }
             case CHAT -> renderChat(g);
             case SNAKE -> renderSnake(g);
             case TTT -> {
@@ -973,6 +1178,9 @@ public class PhoneScreen extends Screen {
                     color = 0xFF000000 | r << 16 | gr << 8 | b;
                     break;
                 }
+            } else if (!cave && HandyMod.config.rememberMap) {
+                int seen = MapMemory.color(x, z);       // zuletzt gesehener Stand, etwas dunkler
+                if (seen != 0) color = 0xFF000000 | (seen >> 1 & 0x7F7F7F) + (seen >> 2 & 0x3F3F3F);
             }
             mapPixels[ix + iz * 36] = color;
         }
@@ -1083,13 +1291,34 @@ public class PhoneScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        return super.mouseReleased(scaled(event));
+        MouseButtonEvent e = scaled(event);
+        if (movingPhone) {
+            movingPhone = false;
+            HandyMod.config.save();
+            return true;
+        }
+        if (app == App.HOME && pressSlot >= 0) {
+            releaseHome(e.x(), e.y());
+            return true;
+        }
+        return super.mouseReleased(e);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         x /= scale;
         y /= scale;
+        if (app == App.HOME && scrollY != 0) {
+            int pages = HandyMod.config.layout.length / Apps.PER_PAGE;
+            homePage = Math.floorMod(homePage + (scrollY > 0 ? -1 : 1), pages);
+            return true;
+        }
+        if (parent != null && app != App.MAP && scrollY != 0) {
+            HandyMod.config.invScale = Math.max(30, Math.min(100, HandyMod.config.invScale + (scrollY > 0 ? 5 : -5)));
+            HandyMod.config.save();
+            rebuildWidgets();
+            return true;
+        }
         if (app == App.MAP && overMap(x, y) && scrollY != 0) {
             zoom = Math.max(0, Math.min(ZOOMS.length - 1, zoom + (scrollY > 0 ? -1 : 1)));
             scanMap();
@@ -1103,10 +1332,20 @@ public class PhoneScreen extends Screen {
         MouseButtonEvent event = scaled(raw);
         dx /= scale;
         dy /= scale;
+        if (movingPhone) {                     // Handy folgt der Maus
+            HandyMod.config.invX = (int) (raw.x() - grabX);
+            HandyMod.config.invY = (int) (raw.y() - grabY);
+            followMouse();
+            return true;
+        }
+        if (app == App.HOME && pressSlot >= 0) {
+            if (Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) > 5) moving = true;
+            return true;
+        }
         if (app == App.MAP && overMap(event.x(), event.y()) && minecraft.player != null) {
-            // Karte mit gedrueckter Maustaste verschieben (max. 512 Bloecke)
-            panX = Math.max(-512, Math.min(512, panX - dx / 4 * ZOOMS[zoom]));
-            panZ = Math.max(-512, Math.min(512, panZ - dy / 4 * ZOOMS[zoom]));
+            // Karte mit gedrueckter Maustaste verschieben (max. 5000 Bloecke)
+            panX = Math.max(-5000, Math.min(5000, panX - dx / 4 * ZOOMS[zoom]));
+            panZ = Math.max(-5000, Math.min(5000, panZ - dy / 4 * ZOOMS[zoom]));
             scanMap();
             return true;
         }
@@ -1164,6 +1403,8 @@ public class PhoneScreen extends Screen {
 
     @Override
     public void removed() {
+        HandyMod.config.homePage = homePage;
+        HandyMod.config.save();
         releaseMovement();
         release(photo);
         release(wallpaper);

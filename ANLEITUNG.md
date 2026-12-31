@@ -48,3 +48,8 @@ nutzen (Code setzen). Der Server-Betreiber kann alle Nachrichten lesen.
 - Handy im Inventar: Optionen -> "Im Inventar: AN"; am Rand halten zum Verschieben, innen klicken zum Oeffnen
 - Groesse: Optionen -> "Größe"; im Inventar mit dem Mausrad ueber dem Handy
 - Seed (nur eigene Welt): Notizen -> "Seed als Notiz" (wird auch kopiert)
+- App Store: Apps laden/loeschen. Startseite: Apps mit der Maus ziehen, an den Rand = andere Seite, Mausrad = blaettern
+- Inventar: auf eine App klicken oeffnet das volle Handy dort; daneben klicken = zurueck
+- Einstellungen auch ueber Mod Menu -> HandyMod -> Zahnrad
+- Geladene Apps und ihre Plaetze stehen in config/handymod/config.json
+- Besuchte Chunks bleiben auf der Karte (dunkler), gespeichert in config/handymod/karten
