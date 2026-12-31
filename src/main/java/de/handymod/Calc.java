@@ -3,7 +3,7 @@ package de.handymod;
 import java.math.BigDecimal;
 import java.math.MathContext;
 
-/** Rechnet Ausdruecke wie 2+3*(4-1) mit Punkt-vor-Strich. */
+/** Evaluates math expressions like 2+3*(4-1) with operator precedence. */
 public final class Calc {
     private final String s;
     private int i = 0, depth = 0;
@@ -14,10 +14,10 @@ public final class Calc {
         try {
             Calc c = new Calc(text.replace(" ", "").replace(',', '.'));
             BigDecimal v = c.sum();
-            if (c.i != c.s.length()) return "Fehler";
-            return v.round(new MathContext(12)).stripTrailingZeros().toPlainString().replace('.', ',');
+            if (c.i != c.s.length()) return "Error";
+            return v.round(new MathContext(12)).stripTrailingZeros().toPlainString();
         } catch (RuntimeException e) {
-            return "Fehler";
+            return "Error";
         }
     }
 
