@@ -1,74 +1,146 @@
 package de.handymod;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LightBlock;
-import net.minecraft.world.level.block.state.BlockState;
+import java.util.*;
 
-/**
- * Licht nur auf deinem PC, der Server bekommt nichts davon mit.
- * Realistisch: unsichtbarer Lichtblock, der mit dir wandert. Fullbright: Nachtsicht-Effekt.
- */
-public final class Flashlight {
-    private Flashlight() {}
+public final class Games {
+    private Games() {}
 
-    private static Object level;
-    private static BlockPos placed;
-    private static BlockState before;
-    private static MobEffectInstance ownEffect;
+    public static class Snake {
+        public static final int W = 14, H = 18;
+        public final Deque<int[]> body = new ArrayDeque<>();
+        public int[] food;
+        public int dx = 1, dy = 0, score = 0;
+        private int ldx = 1, ldy = 0;
+        public boolean over;
+        private final Random rnd = new Random();
 
-    public static void tick(Minecraft mc) {
-        if (mc.level != level) {              // neue Welt: alte Positionen vergessen
-            level = mc.level;
-            placed = null;
-            ownEffect = null;
-        }
-        if (mc.level == null || mc.player == null) return;
-        Config c = HandyMod.config;
-        boolean full = c.lamp && c.lampFullbright;
+        public Snake() { body.add(new int[]{4, 9}); body.add(new int[]{3, 9}); placeFood(); }
 
-        if (full && !mc.player.hasEffect(MobEffects.NIGHT_VISION)) {
-            ownEffect = new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false, false);
-            mc.player.addEffect(ownEffect);
-        } else if (!full && ownEffect != null) {
-            // echte Nachtsicht vom Server nicht wegnehmen
-            if (mc.player.getEffect(MobEffects.NIGHT_VISION) == ownEffect) mc.player.removeEffect(MobEffects.NIGHT_VISION);
-            ownEffect = null;
+        public void turn(int x, int y) {
+            if (x != -ldx || y != -ldy) { dx = x; dy = y; }
         }
 
-        int light = c.lamp && !c.lampFullbright ? 15 : 0;
-        if (c.handLight)
-            light = Math.max(light, Math.max(emission(mc.player.getMainHandItem()), emission(mc.player.getOffhandItem())));
-        place(mc, light);
+        public void step() {
+            if (over) return;
+            ldx = dx; ldy = dy;
+            int[] head = body.peekFirst();
+            int[] n = {head[0] + dx, head[1] + dy};
+            boolean eat = n[0] == food[0] && n[1] == food[1];
+            if (!eat) body.pollLast();
+            if (n[0] < 0 || n[1] < 0 || n[0] >= W || n[1] >= H || hits(n[0], n[1])) { over = true; return; }
+            body.addFirst(n);
+            if (eat) { score++; placeFood(); }
+        }
+
+        private boolean hits(int x, int y) { return body.stream().anyMatch(p -> p[0] == x && p[1] == y); }
+
+        private void placeFood() {
+            do { food = new int[]{rnd.nextInt(W), rnd.nextInt(H)}; } while (hits(food[0], food[1]));
+        }
     }
 
-    private static int emission(ItemStack stack) {
-        return stack.isEmpty() ? 0 : Block.byItem(stack.getItem()).defaultBlockState().getLightEmission();
-    }
+    /** Tic-Tac-Toe against the computer. 1 = you, 2 = computer. */
+    public static class TicTacToe {
+        public final int[] f = new int[9];
+        private static final int[][] LINES = {{0,1,2},{3,4,5},{6,7,8},{0,3,6},{1,4,7},{2,5,8},{0,4,8},{2,4,6}};
 
-    private static void place(Minecraft mc, int light) {
-        BlockPos target = null;
-        if (light > 0) {
-            BlockPos feet = mc.player.blockPosition();
-            for (BlockPos p : new BlockPos[]{feet.above(), feet, feet.above(2)}) {
-                if (p.equals(placed) || mc.level.getBlockState(p).isAir()) { target = p; break; }
+        public int winner() {
+            for (int[] l : LINES)
+                if (f[l[0]] != 0 && f[l[0]] == f[l[1]] && f[l[1]] == f[l[2]]) return f[l[0]];
+            return 0;
+        }
+
+        public boolean full() { for (int v : f) if (v == 0) return false; return true; }
+
+        public void play(int i) {
+            if (f[i] != 0 || winner() != 0) return;
+            f[i] = 1;
+            if (winner() != 0 || full()) return;
+            int m = find(2);                 // win
+            if (m < 0) m = find(1);          // block
+            if (m < 0) for (int c : new int[]{4,0,2,6,8,1,3,5,7}) if (f[c] == 0) { m = c; break; }
+            f[m] = 2;
+        }
+
+        private int find(int p) {
+            for (int i = 0; i < 9; i++) {
+                if (f[i] != 0) continue;
+                f[i] = p;
+                boolean w = winner() == p;
+                f[i] = 0;
+                if (w) return i;
             }
+            return -1;
         }
-        if (placed != null && !placed.equals(target)) {
-            if (mc.level.getBlockState(placed).is(Blocks.LIGHT)) mc.level.setBlock(placed, before, 3);
-            placed = null;
+    }
+
+    public static class Game2048 {
+        public final int[] f = new int[16];
+        public int score = 0;
+        private final Random rnd = new Random();
+
+        public Game2048() { spawn(); spawn(); }
+
+        /** dir: 0 left, 1 right, 2 up, 3 down */
+        public void move(int dir) {
+            boolean changed = false;
+            for (int line = 0; line < 4; line++) {
+                int[] idx = new int[4];
+                for (int i = 0; i < 4; i++) {
+                    int p = dir == 1 || dir == 3 ? 3 - i : i;
+                    idx[i] = dir < 2 ? line * 4 + p : p * 4 + line;
+                }
+                int[] out = new int[4];
+                int n = 0;
+                boolean merged = false;
+                for (int i : idx) {
+                    int v = f[i];
+                    if (v == 0) continue;
+                    if (n > 0 && out[n - 1] == v && !merged) { out[n - 1] *= 2; score += out[n - 1]; merged = true; }
+                    else { out[n++] = v; merged = false; }
+                }
+                for (int i = 0; i < 4; i++) { changed |= f[idx[i]] != out[i]; f[idx[i]] = out[i]; }
+            }
+            if (changed) spawn();
         }
-        if (target == null) return;
-        BlockState wanted = Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, light);
-        BlockState now = mc.level.getBlockState(target);
-        if (now.equals(wanted)) return;
-        if (placed == null) before = now;
-        placed = target.immutable();
-        mc.level.setBlock(placed, wanted, 3);
+
+        public boolean over() {
+            for (int i = 0; i < 16; i++) {
+                if (f[i] == 0) return false;
+                if (i % 4 < 3 && f[i] == f[i + 1]) return false;
+                if (i < 12 && f[i] == f[i + 4]) return false;
+            }
+            return true;
+        }
+
+        private void spawn() {
+            List<Integer> free = new ArrayList<>();
+            for (int i = 0; i < 16; i++) if (f[i] == 0) free.add(i);
+            if (!free.isEmpty()) f[free.get(rnd.nextInt(free.size()))] = rnd.nextInt(10) == 0 ? 4 : 2;
+        }
+    }
+
+    public static class Memory {
+        public final int[] card = new int[16];
+        public final boolean[] found = new boolean[16];
+        public int first = -1, second = -1, moves = 0;
+
+        public Memory() {
+            List<Integer> l = new ArrayList<>();
+            for (int i = 0; i < 16; i++) l.add(i / 2);
+            Collections.shuffle(l);
+            for (int i = 0; i < 16; i++) card[i] = l.get(i);
+        }
+
+        public boolean open(int i) { return found[i] || i == first || i == second; }
+
+        public void pick(int i) {
+            if (second >= 0) { first = -1; second = -1; }
+            if (open(i)) return;
+            if (first < 0) { first = i; return; }
+            second = i;
+            moves++;
+            if (card[first] == card[second]) { found[first] = true; found[second] = true; }
+        }
     }
 }
