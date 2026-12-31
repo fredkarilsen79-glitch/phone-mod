@@ -2,21 +2,21 @@ package de.handymod;
 
 import java.util.Arrays;
 
-/** Liste aller Apps und ihre Plaetze auf den Seiten (9 pro Seite, -1 = leer). */
+/** List of all apps and their page slots (9 per page, -1 = empty). */
 public final class Apps {
     private Apps() {}
 
-    public static final String[] NAMES = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen", "Notizen", "Shop", "Rechner",
-            "Store", "Uhr", "Würfel", "Nether", "Pong", "Farben", "Lichter",
-            "Lampe", "Status", "Rüstung", "Bauen", "Lager"};
+    public static final String[] NAMES = {"Chat", "Games", "Map", "Camera", "Gallery", "Settings", "Notes", "Shop", "Calc",
+            "Store", "Clock", "Dice", "Nether", "Pong", "Colors", "Lights",
+            "Lamp", "Status", "Armor", "Build", "Storage"};
     public static final int SETTINGS = 5, STORE = 9, FIRST_EXTRA = 10, PER_PAGE = 9;
 
-    /** Diese Nummern sind jetzt Spiele und keine eigenen Apps mehr. */
+    /** These IDs are now inside the Games app rather than standalone apps. */
     public static boolean isGame(int id) { return id >= 13 && id <= 15; }
 
     public static boolean removable(int id) { return id != SETTINGS && id != STORE; }
 
-    /** Repariert eine gespeicherte Anordnung: keine Doppelten, ganze Seiten, Store und Optionen immer da. */
+    /** Repairs a saved layout: no duplicates, full pages, Store and Settings always present. */
     public static int[] normalize(int[] saved) {
         if (saved == null || saved.length == 0) saved = new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
         int[] out = new int[Math.min(8, (saved.length + PER_PAGE - 1) / PER_PAGE) * PER_PAGE];
@@ -48,7 +48,7 @@ public final class Apps {
         for (int i = 0; i < layout.length; i++) if (layout[i] == id) layout[i] = -1;
     }
 
-    /** Verschiebt eine App; liegt am Ziel schon eine, tauschen die beiden. */
+    /** Moves an app; swaps if the target slot is already occupied. */
     public static int[] move(int[] layout, int from, int to) {
         if (from < 0 || from >= layout.length || to < 0 || to >= 8 * PER_PAGE) return layout;
         if (to >= layout.length) layout = resize(layout, (to / PER_PAGE + 1) * PER_PAGE);
