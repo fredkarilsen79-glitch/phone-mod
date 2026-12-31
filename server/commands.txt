@@ -1,0 +1,75 @@
+============================================================
+HANDYMOD SERVER - KONSOLEN-BEFEHLE (UEBERSICHT)
+============================================================
+
+Hinweis: Alle Befehle werden NUR direkt in das schwarze 
+Server-Fenster (CMD / Konsole) eingegeben und mit Enter 
+bestaetigt. Im Minecraft-Chat selbst funktionieren sie nicht.
+
+------------------------------------------------------------
+1. NORMALE NACHRICHT SENDEN
+------------------------------------------------------------
+Eingabe:
+  Deine Nachricht (ohne Schrägstrich davor)
+
+Beispiel:
+  Hallo zusammen, viel Spass auf dem Server!
+
+Was passiert:
+  Sendet deine Nachricht an ALLE Spieler, die gerade im 
+  Handy-Chat online sind. Standardmaessig erscheint als 
+  Absender "[Server]" (oder der Name, den du zuvor mit 
+  /say eingestellt hast).
+
+
+------------------------------------------------------------
+2. ABSENDER-NAMEN DAUERHAFT WECHSELN
+------------------------------------------------------------
+Eingabe:
+  /say [Name]
+
+Beispiel:
+  /say Admin
+
+Was passiert:
+  Aendert deinen Absender-Namen dauerhaft auf "Admin". Jede 
+  normale Nachricht, die du danach eintippst, wird unter 
+  diesem Namen an alle gesendet.
+
+
+------------------------------------------------------------
+3. EINMALIG UNTER EINEM ANDEREN NAMEN SCHREIBEN
+------------------------------------------------------------
+Eingabe:
+  /say [Name] [Nachricht]
+
+Beispiel:
+  /say Herobrine Ich sehe euch...
+
+Was passiert:
+  Sendet sofort genau diese eine Nachricht unter dem Namen 
+  "Herobrine" an alle Spieler. Dein vorher eingestellter 
+  Absender-Name bleibt fuer zukuenftige Nachrichten erhalten.
+
+
+------------------------------------------------------------
+4. ABSENDER WIEDER AUF [Server] ZURUECKSETZEN
+------------------------------------------------------------
+Eingabe:
+  /say
+
+Was passiert:
+  Setzt deinen Absender-Namen wieder auf den Standardwert 
+  "[Server]" zurueck.
+
+
+------------------------------------------------------------
+5. SERVER STOPPEN / BEENDEN
+------------------------------------------------------------
+Tastenkombination im schwarzen Fenster:
+  Strg + C  (oder das Fenster oben rechts ueber das X schliessen)
+
+Was passiert:
+  Beendet den Chat-Server sofort. Alle Nachrichten und 
+  angemeldeten Nutzer im Arbeitsspeicher werden geleert.
+============================================================

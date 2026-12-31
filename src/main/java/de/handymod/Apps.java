@@ -7,8 +7,12 @@ public final class Apps {
     private Apps() {}
 
     public static final String[] NAMES = {"Chat", "Spiele", "Karte", "Kamera", "Galerie", "Optionen", "Notizen", "Shop", "Rechner",
-            "Store", "Uhr", "Würfel", "Nether", "Pong", "Farben", "Lichter"};
+            "Store", "Uhr", "Würfel", "Nether", "Pong", "Farben", "Lichter",
+            "Lampe", "Status", "Rüstung", "Bauen", "Lager"};
     public static final int SETTINGS = 5, STORE = 9, FIRST_EXTRA = 10, PER_PAGE = 9;
+
+    /** Diese Nummern sind jetzt Spiele und keine eigenen Apps mehr. */
+    public static boolean isGame(int id) { return id >= 13 && id <= 15; }
 
     public static boolean removable(int id) { return id != SETTINGS && id != STORE; }
 
@@ -20,7 +24,7 @@ public final class Apps {
         boolean[] seen = new boolean[NAMES.length];
         for (int i = 0; i < out.length && i < saved.length; i++) {
             int id = saved[i];
-            if (id >= 0 && id < NAMES.length && !seen[id]) { out[i] = id; seen[id] = true; }
+            if (id >= 0 && id < NAMES.length && !isGame(id) && !seen[id]) { out[i] = id; seen[id] = true; }
         }
         for (int id : new int[]{SETTINGS, STORE}) if (!seen[id]) out = install(out, id);
         return out;

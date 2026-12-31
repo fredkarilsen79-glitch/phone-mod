@@ -17,6 +17,7 @@ public class HandyMod implements ClientModInitializer {
     public static Config config;
     public static final ChatClient chat = new ChatClient();
 
+    private static boolean wasDead;
     private static int photoTicks = 0;
     private static boolean hudBefore;
     private static CameraType cameraBefore;
@@ -34,6 +35,13 @@ public class HandyMod implements ClientModInitializer {
             while (open.consumeClick()) if (mc.screen == null && mc.player != null) mc.setScreen(new PhoneScreen());
             tickPhoto(mc);
             MapMemory.tick(mc);
+            Flashlight.tick(mc);
+            boolean dead = mc.player != null && mc.player.isDeadOrDying();
+            if (dead && !wasDead) {
+                config.death = new int[]{mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ()};
+                config.save();
+            }
+            wasDead = dead;
         });
     }
 

@@ -11,6 +11,10 @@ public class Config {
     public boolean caveMap = false;
     public int[] layout;                      // App-Plaetze auf den Seiten
     public boolean rememberMap = true;        // besuchte Chunks auf der Karte merken
+    public boolean lamp = false;              // Taschenlampe an
+    public boolean lampFullbright = false;    // false = realistisch
+    public boolean handLight = true;          // Fackel in der Hand leuchtet
+    public int[] death;                       // letzter Tod: x, y, z
     public int homePage;                      // zuletzt offene Seite
     public int markColor = 0;
     public int phonePos = 1;                  // 0 links, 1 Mitte, 2 rechts

@@ -53,3 +53,6 @@ nutzen (Code setzen). Der Server-Betreiber kann alle Nachrichten lesen.
 - Einstellungen auch ueber Mod Menu -> HandyMod -> Zahnrad
 - Geladene Apps und ihre Plaetze stehen in config/handymod/config.json
 - Besuchte Chunks bleiben auf der Karte (dunkler), gespeichert in config/handymod/karten
+- Taschenlampe: App "Lampe" (im Store laden). Realistisch oder Fullbright; Fackel in der Hand leuchtet
+- Neue Apps im Store: Lampe, Status, Ruestung, Bauen, Lager
+- Alle Spiele (auch Pong, Farben, Lichter) sind in der Spiele-App

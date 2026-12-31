@@ -14,10 +14,10 @@ public final class MiniApps {
         void draw(GuiGraphicsExtractor g, Font font);
         default void click(double x, double y) {}
         default void tick() {}
-        default boolean key(int key) { return false; }
+        default boolean usesKeys() { return false; }
     }
 
-    private static final MiniApp[] APPS = new MiniApp[6];
+    private static final MiniApp[] APPS = new MiniApp[Apps.NAMES.length - Apps.FIRST_EXTRA];
 
     /** Die Apps bleiben bestehen, damit z. B. die Stoppuhr weiterlaeuft. */
     public static MiniApp get(int id) {
@@ -29,7 +29,12 @@ public final class MiniApps {
                 case 2 -> new Nether();
                 case 3 -> new PongApp();
                 case 4 -> new SimonApp();
-                default -> new LightsApp();
+                case 5 -> new LightsApp();
+                case 6 -> new LampApp();
+                case 7 -> new StatusApp();
+                case 8 -> new ArmorApp();
+                case 9 -> new BuildApp();
+                default -> new StorageApp();
             };
         return APPS[i];
     }
@@ -117,6 +122,8 @@ public final class MiniApps {
     private static class PongApp implements MiniApp {
         private final Games3.Pong p = new Games3.Pong();
 
+        public boolean usesKeys() { return true; }
+
         public void tick() {
             var window = Minecraft.getInstance().getWindow();
             if (com.mojang.blaze3d.platform.InputConstants.isKeyDown(window, GLFW.GLFW_KEY_A)) p.move(-6);
@@ -179,6 +186,135 @@ public final class MiniApps {
                 g.fill(x, y, x + 26, y + 26, l.on[i] ? 0xFFFFE082 : 0xFF2A2F45);
             }
             button(g, font, 35, 188, 90, 18, "Neu");
+        }
+    }
+
+    private static class LampApp implements MiniApp {
+        public void draw(GuiGraphicsExtractor g, Font font) {
+            Config c = HandyMod.config;
+            g.centeredText(font, "Taschenlampe", 80, 14, 0xFFFFFFFF);
+            g.fill(52, 30, 108, 86, c.lamp ? 0xFFFFE082 : 0xFF3A3F4B);
+            g.centeredText(font, c.lamp ? "AN" : "AUS", 80, 54, c.lamp ? 0xFF000000 : 0xFFFFFFFF);
+            button(g, font, 20, 100, 120, 22, c.lamp ? "Ausschalten" : "Einschalten");
+            button(g, font, 20, 130, 120, 22, c.lampFullbright ? "Modus: Fullbright" : "Modus: Realistisch");
+            button(g, font, 20, 160, 120, 22, "Fackel in Hand: " + (c.handLight ? "AN" : "AUS"));
+            g.centeredText(font, "Nur du siehst das Licht", 80, 195, 0xFFCCCCCC);
+        }
+
+        public void click(double x, double y) {
+            Config c = HandyMod.config;
+            if (in(x, y, 52, 30, 56, 56) || in(x, y, 20, 100, 120, 22)) c.lamp = !c.lamp;
+            else if (in(x, y, 20, 130, 120, 22)) c.lampFullbright = !c.lampFullbright;
+            else if (in(x, y, 20, 160, 120, 22)) c.handLight = !c.handLight;
+            else return;
+            c.save();
+        }
+    }
+
+    private static class StatusApp implements MiniApp {
+        public void draw(GuiGraphicsExtractor g, Font font) {
+            var mc = Minecraft.getInstance();
+            if (mc.player == null || mc.level == null) return;
+            var pos = mc.player.blockPosition();
+            int blockLight = mc.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, pos);
+            String biome = mc.level.getBiome(pos).unwrapKey().map(k -> k.identifier().getPath()).orElse("?");
+            int[] death = HandyMod.config.death;
+            String[] lines = {"X " + pos.getX() + "  Y " + pos.getY() + "  Z " + pos.getZ(),
+                    "Richtung: " + mc.player.getDirection().getName(), "Biom: " + biome,
+                    "Blocklicht: " + blockLight + (blockLight == 0 ? " (Monster!)" : ""), "FPS: " + mc.getFps(),
+                    "Letzter Tod:", death == null ? "-" : death[0] + " " + death[1] + " " + death[2]};
+            g.centeredText(font, "Status", 80, 10, 0xFFFFFFFF);
+            for (int i = 0; i < lines.length; i++) g.text(font, font.plainSubstrByWidth(lines[i], 148), 8, 32 + i * 18, 0xFFFFFFFF);
+        }
+    }
+
+    private static class ArmorApp implements MiniApp {
+        public void draw(GuiGraphicsExtractor g, Font font) {
+            var player = Minecraft.getInstance().player;
+            if (player == null) return;
+            g.centeredText(font, "Haltbarkeit", 80, 10, 0xFFFFFFFF);
+            var slots = new net.minecraft.world.entity.EquipmentSlot[]{
+                    net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
+                    net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET,
+                    net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.entity.EquipmentSlot.OFFHAND};
+            for (int i = 0; i < slots.length; i++) {
+                var stack = player.getItemBySlot(slots[i]);
+                int y = 28 + i * 27;
+                if (stack.isEmpty()) { g.text(font, "-", 30, y + 6, 0xFF888888); continue; }
+                g.item(stack, 8, y);
+                g.text(font, font.plainSubstrByWidth(stack.getHoverName().getString(), 126), 30, y, 0xFFFFFFFF);
+                if (stack.isDamageableItem()) {
+                    int rest = stack.getMaxDamage() - stack.getDamageValue();
+                    double part = rest / (double) stack.getMaxDamage();
+                    g.fill(30, y + 12, 130, y + 16, 0xFF333333);
+                    g.fill(30, y + 12, 30 + (int) (100 * part), y + 16, part < 0.2 ? 0xFFFF5252 : 0xFF4ADE80);
+                    g.text(font, String.valueOf(rest), 133, y + 10, 0xFFCCCCCC);
+                }
+            }
+        }
+    }
+
+    /** Wie viele Bloecke braucht ein Bau? */
+    private static class BuildApp implements MiniApp {
+        private final int[] size = {10, 10, 4};
+
+        public void draw(GuiGraphicsExtractor g, Font font) {
+            g.centeredText(font, "Bau-Rechner", 80, 10, 0xFFFFFFFF);
+            String[] names = {"Länge", "Breite", "Höhe"};
+            for (int i = 0; i < 3; i++) {
+                button(g, font, 8, 28 + i * 24, 24, 20, "-");
+                g.centeredText(font, names[i] + ": " + size[i], 80, 34 + i * 24, 0xFFFFFFFF);
+                button(g, font, 128, 28 + i * 24, 24, 20, "+");
+            }
+            int floor = size[0] * size[1];
+            int walls = (size[0] > 1 && size[1] > 1 ? 2 * (size[0] + size[1]) - 4 : floor) * size[2];
+            result(g, font, 112, "Boden", floor);
+            result(g, font, 140, "Wände", walls);
+            result(g, font, 168, "Haus (mit Dach)", walls + 2 * floor);
+        }
+
+        private static void result(GuiGraphicsExtractor g, Font font, int y, String name, int n) {
+            g.text(font, name + ": " + n, 8, y, 0xFFFFE082);
+            g.text(font, "= " + n / 64 + " Stacks + " + n % 64, 8, y + 11, 0xFFCCCCCC);
+        }
+
+        public void click(double x, double y) {
+            for (int i = 0; i < 3; i++) {
+                if (in(x, y, 8, 28 + i * 24, 24, 20)) size[i] = Math.max(1, size[i] - 1);
+                if (in(x, y, 128, 28 + i * 24, 24, 20)) size[i] = Math.min(128, size[i] + 1);
+            }
+        }
+    }
+
+    /** Zaehlt zusammen, was du im Inventar hast. */
+    private static class StorageApp implements MiniApp {
+        private int page;
+
+        public void draw(GuiGraphicsExtractor g, Font font) {
+            var player = Minecraft.getInstance().player;
+            if (player == null) return;
+            var count = new java.util.LinkedHashMap<net.minecraft.world.item.Item, Integer>();
+            var inventory = player.getInventory();
+            for (int i = 0; i < inventory.getContainerSize(); i++) {
+                var stack = inventory.getItem(i);
+                if (!stack.isEmpty()) count.merge(stack.getItem(), stack.getCount(), Integer::sum);
+            }
+            var list = new java.util.ArrayList<>(count.entrySet());
+            list.sort((a, b) -> b.getValue() - a.getValue());
+            int pages = Math.max(1, (list.size() + 6) / 7);
+            page = Math.floorMod(page, pages);
+            g.centeredText(font, "Lager", 80, 10, 0xFFFFFFFF);
+            for (int i = 0; i < 7 && page * 7 + i < list.size(); i++) {
+                var e = list.get(page * 7 + i);
+                var stack = new net.minecraft.world.item.ItemStack(e.getKey());
+                g.item(stack, 6, 24 + i * 23);
+                g.text(font, e.getValue() + "x " + font.plainSubstrByWidth(stack.getHoverName().getString(), 100), 27, 29 + i * 23, 0xFFFFFFFF);
+            }
+            button(g, font, 40, 190, 80, 16, "Seite " + (page + 1) + "/" + pages);
+        }
+
+        public void click(double x, double y) {
+            if (in(x, y, 40, 190, 80, 16)) page++;
         }
     }
 }

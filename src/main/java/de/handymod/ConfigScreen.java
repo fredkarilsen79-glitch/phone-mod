@@ -36,15 +36,18 @@ public class ConfigScreen extends Screen {
         option(() -> "Hintergrund: " + (c.background == 5 ? "eigenes Bild" : "Farbe " + (c.background + 1)), () -> c.background = (c.background + 1) % 6);
         option(() -> "Karte: " + (c.caveMap ? "Höhle" : "Oben"), () -> c.caveMap = !c.caveMap);
         option(() -> "Kartenfarbe: " + COLORS[Math.floorMod(c.markColor, COLORS.length)], () -> c.markColor = Math.floorMod(c.markColor + 1, COLORS.length));
+        option(() -> "Taschenlampe: " + on(c.lamp), () -> c.lamp = !c.lamp);
+        option(() -> "Lampe: " + (c.lampFullbright ? "Fullbright" : "Realistisch"), () -> c.lampFullbright = !c.lampFullbright);
+        option(() -> "Fackel in Hand: " + on(c.handLight), () -> c.handLight = !c.handLight);
         option(() -> "Karte merken: " + on(c.rememberMap), () -> c.rememberMap = !c.rememberMap);
         option(() -> "Wegpunkt-TP: " + on(c.waypointTp), () -> c.waypointTp = !c.waypointTp);
         option(() -> "Apps neu anordnen", () -> c.layout = Apps.normalize(compact(c.layout)));
 
-        int y = 30 + 6 * 22 + 12;
+        int y = 30 + (count + 1) / 2 * 21 + 3;
         server = box(width / 2 - 155, y, 200, 200, c.server, "Chat-Server (URL)");
         code = box(width / 2 + 50, y, 105, 64, c.code, "Code");
         addRenderableWidget(Button.builder(Component.literal("Fertig"), b -> onClose())
-                .bounds(width / 2 - 75, y + 26, 150, 20).build());
+                .bounds(width / 2 - 75, y + 21, 150, 20).build());
     }
 
     /** Alle geladenen Apps ohne Luecken nach vorne. */
@@ -58,7 +61,7 @@ public class ConfigScreen extends Screen {
             change.run();
             HandyMod.config.save();
             b.setMessage(Component.literal(label.get()));
-        }).bounds(width / 2 - 155 + (i % 2) * 160, 30 + (i / 2) * 22, 150, 20).build());
+        }).bounds(width / 2 - 155 + (i % 2) * 160, 30 + (i / 2) * 21, 150, 20).build());
     }
 
     private EditBox box(int x, int y, int w, int max, String value, String hint) {

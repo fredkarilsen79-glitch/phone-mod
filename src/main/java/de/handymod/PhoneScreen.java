@@ -42,7 +42,8 @@ public class PhoneScreen extends Screen {
             {0xFF3A2D7D, 0xFF0E1030}, {0xFF12807A, 0xFF07222E}, {0xFFB0396F, 0xFF2A0F3D},
             {0xFF4A4F5C, 0xFF121317}, {0xFFE0762F, 0xFF4A1530}};
     private static final int[] ICON_COLORS = {0xFF34C759, 0xFF8E5CF7, 0xFF2D9CDB, 0xFFFF9F0A, 0xFFE84C88, 0xFF7D8491, 0xFFD9B310, 0xFFFF6B35, 0xFF4B5563,
-            0xFF1D6FF2, 0xFF22223B, 0xFFB91C5C, 0xFF7C2D12, 0xFF334155, 0xFF0F766E, 0xFFA16207};
+            0xFF1D6FF2, 0xFF22223B, 0xFFB91C5C, 0xFF7C2D12, 0xFF334155, 0xFF0F766E, 0xFFA16207,
+            0xFFE6A100, 0xFF2563EB, 0xFF64748B, 0xFF92400E, 0xFF15803D};
     // Eigene 9x9-Pixelsymbole: Chat, Spiele, Karte, Kamera, Galerie, Optionen, Notizen, Shop, Rechner
     private static final String[][] ICONS = {
             {".#######.", "#########", "##.#.#.##", "#########", "#########", ".#######.", "..##.....", ".##......", "........."},
@@ -60,7 +61,12 @@ public class PhoneScreen extends Screen {
             {"#########", "#.......#", "#.#####.#", "#.#...#.#", "#.#...#.#", "#.#...#.#", "#.#####.#", "#.......#", "#########"},
             {"..#####..", ".........", "....##...", "....##...", ".........", ".........", ".........", "..#####..", "........."},
             {"####.####", "####.####", "####.####", "####.####", ".........", "####.####", "####.####", "####.####", "####.####"},
-            {"..#####..", ".#.....#.", "#..###..#", "#..###..#", "#..###..#", ".#.....#.", "..#.#.#..", "..#####..", "...###..."}};
+            {"..#####..", ".#.....#.", "#..###..#", "#..###..#", "#..###..#", ".#.....#.", "..#.#.#..", "..#####..", "...###..."},
+            {"#########", ".#.....#.", "..#...#..", "..#####..", "..#...#..", "..#.#.#..", "..#...#..", "..#...#..", "..#####.."},
+            {"....#....", "...#.#...", "....#....", ".........", "...##....", "....#....", "....#....", "....#....", "...###..."},
+            {"##.....##", "###...###", "#########", "..#####..", "..#####..", "..#####..", "..#####..", "..#####..", "..#####.."},
+            {"######...", "######...", "...##....", "...##....", "...##....", "...##....", "...##....", "...##....", "...##...."},
+            {"#########", "#.......#", "#########", "#..###..#", "#.......#", "#########", "#..###..#", "#.......#", "#########"}};
 
     private record Button(int x, int y, int w, int h, String label, int icon, Runnable action) {}
     record Image(Identifier id, int w, int h) {}
@@ -213,7 +219,7 @@ public class PhoneScreen extends Screen {
                 button(4, 16, W - 8, 12, "An: " + (chatTo.isEmpty() ? "alle" : chatTo), this::nextRecipient);
             }
             case GAMES -> {
-                String[] games = {"Snake", "Flieger", "Blöcke", "Minen", "Vier gew.", "2048", "Memory", "TicTacToe"};
+                String[] games = {"Snake", "Flieger", "Blöcke", "Minen", "4 gewinnt", "2048", "Memory", "XOX", "Pong", "Farben", "Lichter"};
                 Runnable[] start = {
                         () -> { snake = new Games.Snake(); open(App.SNAKE); },
                         () -> { flier = new Games2.Flier(); flierPrevY = flier.y; open(App.FLIER); },
@@ -222,9 +228,10 @@ public class PhoneScreen extends Screen {
                         () -> { four = new Games2.Four(); open(App.FOUR); },
                         () -> { g2048 = new Games.Game2048(); open(App.G2048); },
                         () -> { memory = new Games.Memory(); open(App.MEMORY); },
-                        () -> { ttt = new Games.TicTacToe(); open(App.TTT); }};
+                        () -> { ttt = new Games.TicTacToe(); open(App.TTT); },
+                        () -> openApp(13), () -> openApp(14), () -> openApp(15)};
                 for (int i = 0; i < games.length; i++)
-                    button(5 + (i % 2) * 77, 22 + (i / 2) * 46, 73, 40, games[i], start[i]);
+                    button(4 + (i % 3) * 51, 22 + (i / 3) * 46, 49, 40, games[i], start[i]);
             }
             case FLIER -> button(W - 34, 4, 30, 12, "Neu", () -> { flier = new Games2.Flier(); flierPrevY = flier.y; });
             case BREAKOUT -> button(W - 34, 4, 30, 12, "Neu", () -> { breakout = new Games2.Breakout(); });
@@ -723,7 +730,7 @@ public class PhoneScreen extends Screen {
 
     /** Gibt die Bewegungstasten an das Spiel weiter, ausser bei Snake oder beim Tippen. */
     private void updateMovement() {
-        boolean allowed = HandyMod.config.walk && parent == null && app != App.EXTRA && app != App.SNAKE && app != App.G2048 && app != App.FLIER && app != App.BREAKOUT
+        boolean allowed = HandyMod.config.walk && parent == null && !(app == App.EXTRA && extra.usesKeys()) && app != App.SNAKE && app != App.G2048 && app != App.FLIER && app != App.BREAKOUT
                 && !(input != null && input.isFocused())
                 && !(codeInput != null && codeInput.isFocused());
         var o = minecraft.options;
@@ -935,7 +942,7 @@ public class PhoneScreen extends Screen {
 
     private List<Integer> storeList() {
         List<Integer> list = new ArrayList<>();
-        for (int id = Apps.FIRST_EXTRA; id < Apps.NAMES.length; id++) list.add(id);
+        for (int id = Apps.FIRST_EXTRA; id < Apps.NAMES.length; id++) if (!Apps.isGame(id)) list.add(id);
         for (int id = 0; id < Apps.FIRST_EXTRA; id++) if (Apps.removable(id) && visible(id)) list.add(id);
         return list;
     }
