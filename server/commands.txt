@@ -1,75 +1,73 @@
 ============================================================
-HANDYMOD SERVER - KONSOLEN-BEFEHLE (UEBERSICHT)
+HANDYMOD SERVER - CONSOLE COMMANDS (OVERVIEW)
 ============================================================
 
-Hinweis: Alle Befehle werden NUR direkt in das schwarze 
-Server-Fenster (CMD / Konsole) eingegeben und mit Enter 
-bestaetigt. Im Minecraft-Chat selbst funktionieren sie nicht.
+Note: All commands are entered ONLY directly into the black
+server window (CMD / Terminal) and confirmed with Enter.
+They do not work inside the Minecraft in-game chat.
 
 ------------------------------------------------------------
-1. NORMALE NACHRICHT SENDEN
+1. SEND A NORMAL MESSAGE
 ------------------------------------------------------------
-Eingabe:
-  Deine Nachricht (ohne Schrägstrich davor)
+Input:
+  Your message (without a leading slash)
 
-Beispiel:
-  Hallo zusammen, viel Spass auf dem Server!
+Example:
+  Hello everyone, have fun on the server!
 
-Was passiert:
-  Sendet deine Nachricht an ALLE Spieler, die gerade im 
-  Handy-Chat online sind. Standardmaessig erscheint als 
-  Absender "[Server]" (oder der Name, den du zuvor mit 
-  /say eingestellt hast).
+What happens:
+  Sends your message to ALL players currently online in the
+  phone chat. By default, the sender appears as "[Server]"
+  (or the name you previously set using /say).
 
 
 ------------------------------------------------------------
-2. ABSENDER-NAMEN DAUERHAFT WECHSELN
+2. PERMANENTLY CHANGE SENDER NAME
 ------------------------------------------------------------
-Eingabe:
+Input:
   /say [Name]
 
-Beispiel:
+Example:
   /say Admin
 
-Was passiert:
-  Aendert deinen Absender-Namen dauerhaft auf "Admin". Jede 
-  normale Nachricht, die du danach eintippst, wird unter 
-  diesem Namen an alle gesendet.
+What happens:
+  Permanently changes your sender name to "Admin". Every
+  regular message you type afterward will be sent to
+  everyone under this name.
 
 
 ------------------------------------------------------------
-3. EINMALIG UNTER EINEM ANDEREN NAMEN SCHREIBEN
+3. SEND A ONE-TIME MESSAGE UNDER ANOTHER NAME
 ------------------------------------------------------------
-Eingabe:
-  /say [Name] [Nachricht]
+Input:
+  /say [Name] [Message]
 
-Beispiel:
-  /say Herobrine Ich sehe euch...
+Example:
+  /say Herobrine I am watching you...
 
-Was passiert:
-  Sendet sofort genau diese eine Nachricht unter dem Namen 
-  "Herobrine" an alle Spieler. Dein vorher eingestellter 
-  Absender-Name bleibt fuer zukuenftige Nachrichten erhalten.
+What happens:
+  Immediately sends that single message under the name
+  "Herobrine" to all players. Your previously configured
+  sender name remains active for future messages.
 
 
 ------------------------------------------------------------
-4. ABSENDER WIEDER AUF [Server] ZURUECKSETZEN
+4. RESET SENDER NAME BACK TO [Server]
 ------------------------------------------------------------
-Eingabe:
+Input:
   /say
 
-Was passiert:
-  Setzt deinen Absender-Namen wieder auf den Standardwert 
-  "[Server]" zurueck.
+What happens:
+  Resets your sender name back to the default "[Server]".
 
 
 ------------------------------------------------------------
-5. SERVER STOPPEN / BEENDEN
+5. STOP / CLOSE THE SERVER
 ------------------------------------------------------------
-Tastenkombination im schwarzen Fenster:
-  Strg + C  (oder das Fenster oben rechts ueber das X schliessen)
+Keyboard shortcut in the console window:
+  Ctrl + C  (or close the window via the X in the top right)
 
-Was passiert:
-  Beendet den Chat-Server sofort. Alle Nachrichten und 
-  angemeldeten Nutzer im Arbeitsspeicher werden geleert.
+What happens:
+  Immediately stops the chat server. All messages and
+  logged-in users stored in RAM are cleared.
 ============================================================

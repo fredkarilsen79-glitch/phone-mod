@@ -49,7 +49,7 @@ public class HandyMod implements ClientModInitializer {
         chat.start(config.server, mc.getUser().getName(), config.code);
     }
 
-    /** Closes phone, hides HUD, waits a few ticks, then takes a screenshot. */
+    /** Handy zu, HUD aus, ein paar Ticks warten, dann knipsen. */
     public static void takePhoto(Minecraft mc, boolean selfie) {
         if (photoTicks > 0) return;
         cameraBefore = mc.options.getCameraType();
@@ -64,13 +64,13 @@ public class HandyMod implements ClientModInitializer {
         if (photoTicks == 0 || --photoTicks > 0) return;
         Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> CompletableFuture.runAsync(() -> {
             try (image) {
-                image.writeToFile(Config.PHOTOS.resolve("photo_" + System.currentTimeMillis() + ".png"));
+                image.writeToFile(Config.PHOTOS.resolve("foto_" + System.currentTimeMillis() + ".png"));
             } catch (Exception e) {
-                System.err.println("HandyMod: Photo " + e);
+                System.err.println("HandyMod: Foto " + e);
             }
         }));
         mc.options.hideGui = hudBefore;
         mc.options.setCameraType(cameraBefore);
-        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("Photo saved"));
+        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal("Foto gespeichert"));
     }
 }

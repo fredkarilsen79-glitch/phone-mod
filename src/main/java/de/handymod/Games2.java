@@ -2,11 +2,11 @@ package de.handymod;
 
 import java.util.*;
 
-/** Logic for the new games (without Minecraft dependencies so they can be tested). */
+/** Logik der neuen Spiele (ohne Minecraft, damit man sie testen kann). */
 public final class Games2 {
     private Games2() {}
 
-    /** Flier: fly through the gaps. Field 152 x 180. */
+    /** Flieger: durch die Luecken fliegen. Feld 152 x 180. */
     public static class Flier {
         public static final int W = 152, H = 180, GAP = 54, PIPE = 22;
         public double y = 80, speed = 0;
@@ -38,10 +38,10 @@ public final class Games2 {
         private int newGap() { return 20 + rnd.nextInt(H - GAP - 40); }
     }
 
-    /** Ball and paddle, field 152 x 180. */
+    /** Ball und Schlaeger, Feld 152 x 180. */
     public static class Breakout {
         public static final int W = 152, H = 180, PAD = 30;
-        public final boolean[] brick = new boolean[40];   // 8 columns x 5 rows
+        public final boolean[] brick = new boolean[40];   // 8 Spalten x 5 Reihen
         public double bx, by, vx, vy, pad = 61;
         public int score = 0, lives = 3;
         public boolean running;
@@ -62,7 +62,7 @@ public final class Games2 {
             if (by < 0) { by = 0; vy = -vy; }
             if (vy > 0 && by + 4 >= H - 10 && by + 4 <= H - 4 && bx + 4 >= pad && bx <= pad + PAD) {
                 vy = -vy;
-                vx = (bx + 2 - (pad + PAD / 2.0)) / 5;   // hit position determines angle
+                vx = (bx + 2 - (pad + PAD / 2.0)) / 5;   // Treffpunkt bestimmt den Winkel
                 by = H - 14;
             }
             int col = (int) ((bx + 2) / 19), row = (int) ((by + 2 - 16) / 10);
@@ -72,13 +72,13 @@ public final class Games2 {
                 score += 10;
                 boolean left = false;
                 for (boolean b : brick) left |= b;
-                if (!left) { Arrays.fill(brick, true); reset(); }   // next round
+                if (!left) { Arrays.fill(brick, true); reset(); }   // naechste Runde
             }
             if (by > H) { lives--; reset(); }
         }
     }
 
-    /** Minesweeper 9 x 9 with 10 mines. */
+    /** Minensucher 9 x 9 mit 10 Minen. */
     public static class Mines {
         public final boolean[] mine = new boolean[81], open = new boolean[81], flag = new boolean[81];
         public boolean over, won;
@@ -103,7 +103,7 @@ public final class Games2 {
 
         public void reveal(int i) {
             if (over || open[i] || flag[i]) return;
-            if (!placed) {                              // first click is always safe
+            if (!placed) {                              // erster Klick ist immer sicher
                 List<Integer> free = new ArrayList<>();
                 for (int j = 0; j < 81; j++) if (j != i && !neighbours(i).contains(j)) free.add(j);
                 Collections.shuffle(free);
@@ -125,7 +125,7 @@ public final class Games2 {
         }
     }
 
-    /** Connect Four against the computer. 1 = you, 2 = computer. Row 0 is at the top. */
+    /** Vier gewinnt gegen den Computer. 1 = du, 2 = Computer. Reihe 0 ist oben. */
     public static class Four {
         public final int[] f = new int[42];
         public int winner = 0;
@@ -166,13 +166,13 @@ public final class Games2 {
             if (wins(drop(col, 1))) { winner = 1; return; }
             if (full()) return;
             int pick = -1;
-            for (int p : new int[]{2, 1})                 // win first, then block
+            for (int p : new int[]{2, 1})                 // erst gewinnen, dann blocken
                 for (int c = 0; c < 7 && pick < 0; c++) if (canWin(c, p)) pick = c;
             if (pick < 0) {
                 for (int c : new int[]{3, 2, 4, 1, 5, 0, 6}) {
                     int i = drop(c, 2);
                     if (i < 0) continue;
-                    boolean gift = false;                 // do not give away a win
+                    boolean gift = false;                 // nichts verschenken
                     for (int k = 0; k < 7; k++) gift |= canWin(k, 1);
                     f[i] = 0;
                     if (!gift) { pick = c; break; }

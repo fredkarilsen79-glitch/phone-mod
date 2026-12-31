@@ -6,7 +6,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.lwjgl.glfw.GLFW;
 
-/** Extra apps from the App Store. Coordinates are relative to the phone screen (160 x 230). */
+/** Die kleinen Apps aus dem Store. Koordinaten sind relativ zum Handy (160 x 230). */
 public final class MiniApps {
     private MiniApps() {}
 
@@ -19,7 +19,7 @@ public final class MiniApps {
 
     private static final MiniApp[] APPS = new MiniApp[Apps.NAMES.length - Apps.FIRST_EXTRA];
 
-    /** Instances persist so background features like the stopwatch keep running. */
+    /** Die Apps bleiben bestehen, damit z. B. die Stoppuhr weiterlaeuft. */
     public static MiniApp get(int id) {
         int i = id - Apps.FIRST_EXTRA;
         if (APPS[i] == null)
@@ -58,16 +58,16 @@ public final class MiniApps {
         }
 
         public void draw(GuiGraphicsExtractor g, Font font) {
-            g.centeredText(font, "Stopwatch", 80, 14, 0xFFFFFFFF);
+            g.centeredText(font, "Stoppuhr", 80, 14, 0xFFFFFFFF);
             g.centeredText(font, format(watch()), 80, 34, 0xFFFFE082);
-            button(g, font, 12, 52, 64, 20, started == 0 ? "Start" : "Stop");
-            button(g, font, 84, 52, 64, 20, "Reset");
+            button(g, font, 12, 52, 64, 20, started == 0 ? "Start" : "Stopp");
+            button(g, font, 84, 52, 64, 20, "Zurück");
             g.centeredText(font, "Timer", 80, 100, 0xFFFFFFFF);
             long left = timerEnd - System.currentTimeMillis();
-            g.centeredText(font, timerEnd == 0 ? "--:--" : left > 0 ? format(left) : "Time's up!", 80, 120, left > 0 ? 0xFFFFE082 : 0xFFFF5252);
+            g.centeredText(font, timerEnd == 0 ? "--:--" : left > 0 ? format(left) : "Zeit ist um!", 80, 120, left > 0 ? 0xFFFFE082 : 0xFFFF5252);
             int[] minutes = {1, 5, 10};
             for (int i = 0; i < 3; i++) button(g, font, 8 + i * 50, 138, 44, 20, minutes[i] + " min");
-            button(g, font, 40, 164, 80, 16, "Off");
+            button(g, font, 40, 164, 80, 16, "Aus");
         }
 
         public void click(double x, double y) {
@@ -93,14 +93,14 @@ public final class MiniApps {
             g.pose().scale(3f, 3f);
             g.centeredText(font, result, 0, 0, 0xFFFFFFFF);
             g.pose().popMatrix();
-            String[] labels = {"Dice 1-6", "1-20", "1-100", "Coin"};
+            String[] labels = {"Würfel 1-6", "1-20", "1-100", "Münze"};
             for (int i = 0; i < 4; i++) button(g, font, 25, 100 + i * 26, 110, 20, labels[i]);
         }
 
         public void click(double x, double y) {
             for (int i = 0; i < 4; i++)
                 if (in(x, y, 25, 100 + i * 26, 110, 20))
-                    result = i == 3 ? (rnd.nextBoolean() ? "Heads" : "Tails")
+                    result = i == 3 ? (rnd.nextBoolean() ? "Kopf" : "Zahl")
                             : String.valueOf(1 + rnd.nextInt(i == 0 ? 6 : i == 1 ? 20 : 100));
         }
     }
@@ -111,10 +111,10 @@ public final class MiniApps {
             if (mc.player == null || mc.level == null) return;
             boolean nether = mc.level.dimension().identifier().getPath().equals("the_nether");
             int x = mc.player.getBlockX(), z = mc.player.getBlockZ();
-            g.centeredText(font, "Portal Calculator", 80, 20, 0xFFFFFFFF);
-            g.centeredText(font, "You are here:", 80, 55, 0xFFCCCCCC);
+            g.centeredText(font, "Portal-Rechner", 80, 20, 0xFFFFFFFF);
+            g.centeredText(font, "Du bist hier:", 80, 55, 0xFFCCCCCC);
             g.centeredText(font, "X " + x + "  Z " + z, 80, 70, 0xFFFFFFFF);
-            g.centeredText(font, nether ? "In Overworld:" : "In Nether:", 80, 110, 0xFFCCCCCC);
+            g.centeredText(font, nether ? "In der Oberwelt:" : "Im Nether:", 80, 110, 0xFFCCCCCC);
             g.centeredText(font, "X " + (nether ? x * 8 : Math.floorDiv(x, 8)) + "  Z " + (nether ? z * 8 : Math.floorDiv(z, 8)), 80, 125, 0xFFFFE082);
         }
     }
@@ -138,12 +138,12 @@ public final class MiniApps {
         }
 
         public void draw(GuiGraphicsExtractor g, Font font) {
-            g.text(font, "You " + p.mine + " : " + p.theirs + " CPU", 5, 8, 0xFFFFFFFF);
+            g.text(font, "Du " + p.mine + " : " + p.theirs + " PC", 5, 8, 0xFFFFFFFF);
             g.fill(4, 22, 156, 202, 0xFF0B0D1A);
             g.fill(4 + (int) p.cpu, 26, 34 + (int) p.cpu, 32, 0xFFE53935);
             g.fill(4 + (int) p.me, 192, 34 + (int) p.me, 198, 0xFF66BB6A);
             g.fill(4 + (int) p.x, 22 + (int) p.y, 8 + (int) p.x, 26 + (int) p.y, 0xFFFFFFFF);
-            if (p.vx == 0) g.centeredText(font, "Click / A, D", 80, 130, 0xFFCCCCCC);
+            if (p.vx == 0) g.centeredText(font, "Klick / A, D", 80, 130, 0xFFCCCCCC);
         }
     }
 
@@ -160,8 +160,8 @@ public final class MiniApps {
         }
 
         public void draw(GuiGraphicsExtractor g, Font font) {
-            String text = s.over ? "Wrong! Best: " + s.best : s.sequence.isEmpty() ? "Memorize colors"
-                    : (s.showing ? "Watch... " : "Your turn ") + s.sequence.size();
+            String text = s.over ? "Falsch! Best: " + s.best : s.sequence.isEmpty() ? "Merk dir die Farben"
+                    : (s.showing ? "Schau zu... " : "Du bist dran ") + s.sequence.size();
             g.centeredText(font, text, 80, 18, 0xFFFFFFFF);
             for (int i = 0; i < 4; i++) {
                 int x = 12 + (i % 2) * 70, y = 40 + (i / 2) * 70;
@@ -180,25 +180,25 @@ public final class MiniApps {
         }
 
         public void draw(GuiGraphicsExtractor g, Font font) {
-            g.centeredText(font, l.solved() ? "Solved in " + l.moves + "!" : "Turn all off: " + l.moves, 80, 16, 0xFFFFFFFF);
+            g.centeredText(font, l.solved() ? "Geschafft in " + l.moves + "!" : "Alles ausschalten: " + l.moves, 80, 16, 0xFFFFFFFF);
             for (int i = 0; i < 25; i++) {
                 int x = 10 + (i % 5) * 28, y = 36 + (i / 5) * 28;
                 g.fill(x, y, x + 26, y + 26, l.on[i] ? 0xFFFFE082 : 0xFF2A2F45);
             }
-            button(g, font, 35, 188, 90, 18, "New");
+            button(g, font, 35, 188, 90, 18, "Neu");
         }
     }
 
     private static class LampApp implements MiniApp {
         public void draw(GuiGraphicsExtractor g, Font font) {
             Config c = HandyMod.config;
-            g.centeredText(font, "Flashlight", 80, 14, 0xFFFFFFFF);
+            g.centeredText(font, "Taschenlampe", 80, 14, 0xFFFFFFFF);
             g.fill(52, 30, 108, 86, c.lamp ? 0xFFFFE082 : 0xFF3A3F4B);
-            g.centeredText(font, c.lamp ? "ON" : "OFF", 80, 54, c.lamp ? 0xFF000000 : 0xFFFFFFFF);
-            button(g, font, 20, 100, 120, 22, c.lamp ? "Turn Off" : "Turn On");
-            button(g, font, 20, 130, 120, 22, c.lampFullbright ? "Mode: Fullbright" : "Mode: Realistic");
-            button(g, font, 20, 160, 120, 22, "Torch in Hand: " + (c.handLight ? "ON" : "OFF"));
-            g.centeredText(font, "Only visible to you", 80, 195, 0xFFCCCCCC);
+            g.centeredText(font, c.lamp ? "AN" : "AUS", 80, 54, c.lamp ? 0xFF000000 : 0xFFFFFFFF);
+            button(g, font, 20, 100, 120, 22, c.lamp ? "Ausschalten" : "Einschalten");
+            button(g, font, 20, 130, 120, 22, c.lampFullbright ? "Modus: Fullbright" : "Modus: Realistisch");
+            button(g, font, 20, 160, 120, 22, "Fackel in Hand: " + (c.handLight ? "AN" : "AUS"));
+            g.centeredText(font, "Nur du siehst das Licht", 80, 195, 0xFFCCCCCC);
         }
 
         public void click(double x, double y) {
@@ -220,9 +220,9 @@ public final class MiniApps {
             String biome = mc.level.getBiome(pos).unwrapKey().map(k -> k.identifier().getPath()).orElse("?");
             int[] death = HandyMod.config.death;
             String[] lines = {"X " + pos.getX() + "  Y " + pos.getY() + "  Z " + pos.getZ(),
-                    "Facing: " + mc.player.getDirection().getName(), "Biome: " + biome,
-                    "Block Light: " + blockLight + (blockLight == 0 ? " (Mobs!)" : ""), "FPS: " + mc.getFps(),
-                    "Last Death:", death == null ? "-" : death[0] + " " + death[1] + " " + death[2]};
+                    "Richtung: " + mc.player.getDirection().getName(), "Biom: " + biome,
+                    "Blocklicht: " + blockLight + (blockLight == 0 ? " (Monster!)" : ""), "FPS: " + mc.getFps(),
+                    "Letzter Tod:", death == null ? "-" : death[0] + " " + death[1] + " " + death[2]};
             g.centeredText(font, "Status", 80, 10, 0xFFFFFFFF);
             for (int i = 0; i < lines.length; i++) g.text(font, font.plainSubstrByWidth(lines[i], 148), 8, 32 + i * 18, 0xFFFFFFFF);
         }
@@ -232,7 +232,7 @@ public final class MiniApps {
         public void draw(GuiGraphicsExtractor g, Font font) {
             var player = Minecraft.getInstance().player;
             if (player == null) return;
-            g.centeredText(font, "Durability", 80, 10, 0xFFFFFFFF);
+            g.centeredText(font, "Haltbarkeit", 80, 10, 0xFFFFFFFF);
             var slots = new net.minecraft.world.entity.EquipmentSlot[]{
                     net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
                     net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET,
@@ -254,13 +254,13 @@ public final class MiniApps {
         }
     }
 
-    /** Calculates how many blocks a structure requires. */
+    /** Wie viele Bloecke braucht ein Bau? */
     private static class BuildApp implements MiniApp {
         private final int[] size = {10, 10, 4};
 
         public void draw(GuiGraphicsExtractor g, Font font) {
-            g.centeredText(font, "Build Calculator", 80, 10, 0xFFFFFFFF);
-            String[] names = {"Length", "Width", "Height"};
+            g.centeredText(font, "Bau-Rechner", 80, 10, 0xFFFFFFFF);
+            String[] names = {"Länge", "Breite", "Höhe"};
             for (int i = 0; i < 3; i++) {
                 button(g, font, 8, 28 + i * 24, 24, 20, "-");
                 g.centeredText(font, names[i] + ": " + size[i], 80, 34 + i * 24, 0xFFFFFFFF);
@@ -268,9 +268,9 @@ public final class MiniApps {
             }
             int floor = size[0] * size[1];
             int walls = (size[0] > 1 && size[1] > 1 ? 2 * (size[0] + size[1]) - 4 : floor) * size[2];
-            result(g, font, 112, "Floor", floor);
-            result(g, font, 140, "Walls", walls);
-            result(g, font, 168, "House (with Roof)", walls + 2 * floor);
+            result(g, font, 112, "Boden", floor);
+            result(g, font, 140, "Wände", walls);
+            result(g, font, 168, "Haus (mit Dach)", walls + 2 * floor);
         }
 
         private static void result(GuiGraphicsExtractor g, Font font, int y, String name, int n) {
@@ -286,7 +286,7 @@ public final class MiniApps {
         }
     }
 
-    /** Counts and lists all items in your inventory. */
+    /** Zaehlt zusammen, was du im Inventar hast. */
     private static class StorageApp implements MiniApp {
         private int page;
 
@@ -303,14 +303,14 @@ public final class MiniApps {
             list.sort((a, b) -> b.getValue() - a.getValue());
             int pages = Math.max(1, (list.size() + 6) / 7);
             page = Math.floorMod(page, pages);
-            g.centeredText(font, "Storage", 80, 10, 0xFFFFFFFF);
+            g.centeredText(font, "Lager", 80, 10, 0xFFFFFFFF);
             for (int i = 0; i < 7 && page * 7 + i < list.size(); i++) {
                 var e = list.get(page * 7 + i);
                 var stack = new net.minecraft.world.item.ItemStack(e.getKey());
                 g.item(stack, 6, 24 + i * 23);
                 g.text(font, e.getValue() + "x " + font.plainSubstrByWidth(stack.getHoverName().getString(), 100), 27, 29 + i * 23, 0xFFFFFFFF);
             }
-            button(g, font, 40, 190, 80, 16, "Page " + (page + 1) + "/" + pages);
+            button(g, font, 40, 190, 80, 16, "Seite " + (page + 1) + "/" + pages);
         }
 
         public void click(double x, double y) {
