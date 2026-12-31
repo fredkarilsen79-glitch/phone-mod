@@ -7,13 +7,13 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Spricht im Hintergrund mit dem Chat-Server, ohne das Spiel zu blockieren. */
+/** Communicates with the chat server in the background without blocking the game. */
 public class ChatClient {
     public record Msg(String from, String to, String text, int photo) {}
 
     public final List<Msg> messages = new CopyOnWriteArrayList<>();
     public volatile List<String> online = List.of();
-    public volatile String status = "Kein Server eingestellt";
+    public volatile String status = "No server set";
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private ScheduledExecutorService exec;
@@ -25,10 +25,10 @@ public class ChatClient {
         messages.clear();
         online = List.of();
         token = null; epoch = 0; since = 0;
-        if (url == null || url.isBlank()) { status = "Kein Server eingestellt"; return; }
+        if (url == null || url.isBlank()) { status = "No server set"; return; }
         this.url = url.trim().replaceAll("/+$", "");
         this.name = name; this.code = code;
-        status = "Verbinde...";
+        status = "Connecting...";
         exec = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "handymod-chat");
             t.setDaemon(true);
@@ -53,7 +53,7 @@ public class ChatClient {
                 JsonObject r = post("/send", o);
                 if (r.has("error")) status = r.get("error").getAsString();
                 else poll();
-            } catch (Exception e) { status = "Senden fehlgeschlagen"; }
+            } catch (Exception e) { status = "Send failed"; }
         });
     }
 
@@ -68,7 +68,7 @@ public class ChatClient {
                 JsonObject r = post("/photo", o);
                 if (r.has("error")) status = r.get("error").getAsString();
                 else poll();
-            } catch (Exception e) { status = "Foto nicht gesendet"; }
+            } catch (Exception e) { status = "Photo send failed"; }
         });
     }
 
@@ -82,7 +82,7 @@ public class ChatClient {
                 JsonObject r = post("/get", o);
                 if (r.has("error")) status = r.get("error").getAsString();
                 else done.accept(Base64.getDecoder().decode(r.get("data").getAsString()));
-            } catch (Exception e) { status = "Foto nicht geladen"; }
+            } catch (Exception e) { status = "Photo load failed"; }
         });
     }
 
@@ -115,7 +115,7 @@ public class ChatClient {
             online = on;
             status = "Online: " + on.size();
         } catch (Exception e) {
-            status = "Server nicht erreichbar";
+            status = "Server unreachable";
         }
     }
 
